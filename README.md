@@ -1,0 +1,250 @@
+# 国家标准（强制性 / 现行）数据抓取与知识图谱
+
+> 可复用的方法论笔记（含给 Agent 的复现 Prompt）：[`docs/knowledge-graph-sqlite-notes.md`](docs/knowledge-graph-sqlite-notes.md)
+
+本项目包含三部分：
+
+1. 抓取全国标准信息公共服务平台「强制性 / 现行」全部 1,971 条国家标准（`fetch_gb.py`）
+2. 用 jq 合并去重为全量 JSON / CSV（`build_json.sh`）
+3. 从 JSON 构建轻量级图数据库 `data/graph.sqlite`，并提供交互式网页探索（`build_graph.py` + `serve.py` + Cytoscape.js）
+
+## 1. 抓取与整理
+
+### 数据集（各自独立存放，不合并）
+
+`fetch_gb.py` 按 `--dataset` 分类型抓取，每套数据有独立的页目录、日志目录与全量 JSON：
+
+| `--dataset` | 检索类型 | 分页目录 | 日志目录 | 全量 JSON | 条数 |
+|---|---|---|---|---|---:|
+| `compulsory`（默认） | 强制性 / 现行 | `data/pages/` | `logs/` | `data/gb_compulsory_current_all.json` | 1,971 |
+| `recommended` | 推荐性 / 现行 | `data_recommended/pages/` | `logs_recommended/` | `data_recommended/gb_recommended_current_all.json` | 46,036 |
+| `guidance` | 指导性技术文件 / 现行 | `data_guidance/pages/` | `logs_guidance/` | `data_guidance/gb_guidance_current_all.json` | 943 |
+
+```bash
+.venv/bin/python fetch_gb.py --dataset guidance
+./build_json.sh --dataset guidance
+```
+
+> 本机若开着代理（`http_proxy`/`https_proxy`），`std.samr.gov.cn` 的 TLS 握手会被中断（SSL_ERROR_SYSCALL）。
+> 抓取时请直连：`env -u http_proxy -u https_proxy -u all_proxy .venv/bin/python fetch_gb.py --dataset guidance`。
+> 接口对频率敏感，实测 4 并发 + 0.4s 间隔会返回 403「访问过于频繁」，建议 `--workers 2 --min-interval 1.5`。
+
+> 说明：三套数据集各自独立建图（见下文「构建图数据库」），图数据库与网页均支持按数据集切换，互不混合。
+
+### 环境
+
+已在本目录创建 `.venv`（Python 3.13）并安装 `curl_cffi`。如需重建：
+
+```bash
+python3.13 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+### 抓取
+
+```bash
+.venv/bin/python fetch_gb.py
+```
+
+- 接口 `total=1971`，默认 `pageSize=100`（接口实测支持），共 20 页。
+- 每页保存为 JSONL：`data/pages/page_0001.jsonl` ... `page_0020.jsonl`。
+- 默认并发 3，全局最小请求间隔 0.5s + 随机抖动；单页失败自动重试（默认 5 次，指数退避）。
+- 失败页记录：`logs/failed_pages.json`、`logs/fetch_errors.jsonl`、`logs/fetch.log`。
+- 断点续跑：重跑自动跳过完整页；`--only-failed` 仅重试失败页；`--refresh` 全部重抓。
+
+### 合并 JSON / 导出 CSV
+
+```bash
+./build_json.sh
+# 输出 data/gb_compulsory_current_all.json（1971 条唯一标准）
+
+jq -r '
+  ["STD_CODE3","C_C_NAME","ISSUE_DATE","ACT_DATE","CD_NAME","STD_TYPE","ICS_NAME1_FULL"],
+  (.[] | [.STD_CODE3, .C_C_NAME, .ISSUE_DATE, .ACT_DATE, .CD_NAME, .STD_TYPE, .ICS_NAME1_FULL])
+  | @csv
+' data/gb_compulsory_current_all.json > data/gb_compulsory_current_all.csv
+```
+
+其他数据集同构导出（CSV 与各自的 JSON 同目录）：
+
+```bash
+# 推荐性 -> data_recommended/gb_recommended_current_all.csv（46,036 行）
+jq -r '
+  ["STD_CODE3","C_C_NAME","ISSUE_DATE","ACT_DATE","CD_NAME","STD_TYPE","ICS_NAME1_FULL"],
+  (.[] | [.STD_CODE3, .C_C_NAME, .ISSUE_DATE, .ACT_DATE, .CD_NAME, .STD_TYPE, .ICS_NAME1_FULL])
+  | @csv
+' data_recommended/gb_recommended_current_all.json > data_recommended/gb_recommended_current_all.csv
+
+# 指导性技术文件 -> data_guidance/gb_guidance_current_all.csv（943 行）
+jq -r '
+  ["STD_CODE3","C_C_NAME","ISSUE_DATE","ACT_DATE","CD_NAME","STD_TYPE","ICS_NAME1_FULL"],
+  (.[] | [.STD_CODE3, .C_C_NAME, .ISSUE_DATE, .ACT_DATE, .CD_NAME, .STD_TYPE, .ICS_NAME1_FULL])
+  | @csv
+' data_guidance/gb_guidance_current_all.json > data_guidance/gb_guidance_current_all.csv
+```
+
+## 2. 图数据库设计（SQLite 属性图）
+
+SQLite 足够承载本项目规模（约 2.5 万节点 / 4 万条边），且零部署、单文件、易备份，比引入独立图数据库更轻量。采用通用属性图（Property Graph）表结构：
+
+```sql
+nodes(id TEXT PRIMARY KEY, type TEXT, label TEXT, props JSON)
+edges(src TEXT, dst TEXT, type TEXT, props JSON, PRIMARY KEY(src, dst, type))
+meta(key TEXT PRIMARY KEY, value JSON)
+```
+
+`props` 用 JSON 保存节点/边属性；`src/dst/type` 建索引，查询时直接 JOIN/递归 CTE。
+
+### 节点与关系模型
+
+以标准 `STD_CODE4` 为核心：
+
+| 节点类型 | 数量 | 标识 | 来源 |
+|---|---:|---|---|
+| `standard` 国家标准 | 1,971 | `std:<STD_CODE4>` | `STD_CODE4`（唯一） |
+| `organization` 机构 | 172 | `org:<机构名称>` | `CD_NAME` + `TA_NAME`（按名称合并；同时是主管/归口时共用节点，用角色区分） |
+| `draft_unit` 起草单位 | 7,948 | `unit:<单位名称>` | `DRAFT_UNIT` 拆分 |
+| `person` 起草人 | 14,438 | `person:<哈希ID>` | `DRAFT_STAFF_INFO`，以哈希 ID 去重 |
+| `ics` ICS 分类 | 427 | `ics:<ICS代码>` | `ICS_NAME1_FULL` 解析出的三级层级 |
+
+共 24,956 个节点、40,053 条边：
+
+| 边类型 | 方向 | 数量 | 含义 |
+|---|---|---:|---|
+| `ADMINISTERED_BY` | 标准 → 机构 | 1,973 | 主管部门（CD_NAME；联合部门拆为多个） |
+| `OVERSEEN_BY` | 标准 → 机构 | 1,971 | 归口单位（TA_NAME） |
+| `DRAFTED_BY_UNIT` | 标准 → 起草单位 | 14,578 | 起草单位 |
+| `DRAFTED_BY_PERSON` | 标准 → 起草人 | 19,281 | 起草人 |
+| `CLASSIFIED_AS` | 标准 → ICS 最深分类 | 1,861 | ICS 分类归属 |
+| `ICS_CHILD_OF` | ICS 子级 → 父级 | 389 | ICS 层级树 |
+
+### 字段扫描与清洗策略
+
+- **STD_CODE4**：1,971 条全部唯一，直接作为标准主键。
+- **CD_NAME**：45 个取值中仅 1 个为联合部门（`全国人大常委会办公厅、国务院办公厅、国家标准委`），按 `、` 拆成多个机构；与 `TA_NAME` 同名的机构合并。
+- **TA_NAME**：不按 `、` 拆分！唯一含顿号的是 `全国测量、控制和实验室电器设备安全标准化技术委员会`，顿号属于委员会正式名称。
+- **DRAFT_UNIT**：
+  - 实际扫描仅发现 `、`（12,649 次）、`/`（3 个机构双重名称）、`\t`（1 处）；以 `、` 为主，兼容制表符/分号/换行。
+  - **不拆 `/`**：如 `中联品检（北京）检验技术有限公司/国家生态及功能纺织品服装质量检验检测中心` 是同一机构的双重名称。
+  - **括号平衡时保护括号内顿号**：如 `林德集团（苏州、宁波、厦门）公司` 保持为一个节点。
+  - 2 条记录括号不平衡（源数据缺失右括号）：回退为全部按 `、` 切分，并补齐未闭合括号（如 `宝马（中国` → `宝马（中国）`）。
+  - 统一全角括号、去除末尾表示列举的「等」、合并空白；32 条标准无 DRAFT_UNIT。
+- **ICS_NAME1_FULL**：按 `/` 拆分，段格式为 `代码_名称`，如 `29_电气工程/29.120_电工器件/29.120.30_插头、插座、连接器`，按代码点号层级建立 `ICS_CHILD_OF` 边；110 条为空；3 条源数据含空占位 `_`，保留已有上级路径并归类到一级领域。
+- **DRAFT_STAFF_INFO**：JSON 字典 `姓名 -> 32位哈希ID`。以哈希 ID 为节点主键，同名不同 ID 视为不同人；同一 ID 的空白写法差异（如 `张  琦` / `张琦`）合并并保留别名。1,008 条标准该字段为 `{}`；其中 748 条有 `DRAFT_STAFF` 文本但无哈希信息，为避免同名混淆未入库（仅以文本姓名无法可靠区分重名）。
+
+### 构建图数据库
+
+每个数据集构建自己独立的 SQLite（互不混合）：
+
+| `--dataset` | 源 JSON | 输出 SQLite | 节点数 | 边数 |
+|---|---|---|---:|---:|
+| `compulsory`（默认） | `data/gb_compulsory_current_all.json` | `data/graph.sqlite` | 24,956 | 40,053 |
+| `recommended` | `data_recommended/gb_recommended_current_all.json` | `data_recommended/graph.sqlite` | 372,771 | 995,560 |
+| `guidance` | `data_guidance/gb_guidance_current_all.json` | `data_guidance/graph.sqlite` | 19,168 | 31,432 |
+
+```bash
+.venv/bin/python build_graph.py                       # compulsory
+.venv/bin/python build_graph.py --dataset recommended
+.venv/bin/python build_graph.py --dataset guidance
+.venv/bin/python build_graph.py --dataset all          # 依次构建三套
+```
+
+输出写入各自目录（临时文件写入后原子替换）。数据质量统计会写入 `meta` 表并打印；`meta` 中同时记录 `dataset` 与 `label`。
+
+> 规模：推荐性 46,036 条标准 → 372,771 节点 / 995,560 边，SQLite 约 384 MB，构建约 11s。
+
+### 直接 SQL 查询示例
+
+```sql
+-- 统计各类节点
+SELECT type, COUNT(*) FROM nodes GROUP BY type;
+
+-- 某标准的所有关联（以 GB1002-2024 为例）
+SELECT e.type AS relation, n.type AS node_type, n.label
+FROM edges e JOIN nodes n ON n.id = e.dst
+WHERE e.src = 'std:GB1002-2024';
+
+-- 递归 CTE：某 ICS 节点及其所有下级关联的标准数
+WITH RECURSIVE sub(id) AS (
+  SELECT 'ics:29'
+  UNION ALL
+  SELECT e.src FROM edges e JOIN sub ON e.dst = sub.id
+  WHERE e.type = 'ICS_CHILD_OF'
+)
+SELECT COUNT(DISTINCT e.src)
+FROM edges e JOIN sub ON e.dst = sub.id
+WHERE e.type = 'CLASSIFIED_AS';
+
+-- 两个机构共同主管/归口的相同标准（机构协作网络的基础）
+WITH so AS (
+  SELECT DISTINCT src AS std, dst AS org FROM edges
+  WHERE type IN ('ADMINISTERED_BY','OVERSEEN_BY')
+)
+SELECT a.org, b.org, COUNT(DISTINCT a.std) AS shared
+FROM so a JOIN so b ON a.std = b.std AND a.org < b.org
+GROUP BY a.org, b.org
+ORDER BY shared DESC
+LIMIT 20;
+```
+
+## 3. 交互式网页
+
+```bash
+.venv/bin/python serve.py                          # http://127.0.0.1:8765（默认 compulsory）
+.venv/bin/python serve.py --dataset recommended     # 默认打开推荐性数据集
+.venv/bin/python serve.py --port 9000 --open
+```
+
+网页由 Python 标准库 HTTP 服务 + SQLite 查询 API + 本地 Cytoscape.js 组成（无前端构建步骤、无需联网 CDN）：
+
+- **数据集切换**：顶部标签在强制性 / 推荐性 / 指导性技术文件三套独立图谱间切换（未构建的数据集自动置灰）；切换时重置画布并重新加载该数据集的统计与全景。
+- **机构 × ICS 领域**：机构与 ICS 一级领域聚合网络，边权重为该机构主管/归口且属于该领域的标准数（默认只看权重 ≥ 3）。
+- **机构协作网络**：两个机构共同主管/归口同一批标准，边权重为共同标准数。
+- **搜索定位**：支持标准号（`GB1002` / `GB 1002-2024`）、机构、起草单位、起草人、ICS；点击结果进入其邻居子图。
+- **点击节点**：右侧查看全部属性、分组关联关系与可点击邻居。
+- **双击节点**：合并展开其邻居（单页最多先加载 160 个邻居，按重要度排序并提示截断）。
+- **图层过滤**：按节点类型显隐；图例展示节点/边颜色与数量。
+- **ICS 层级**：展开标准时自动补全其 ICS 祖先链，便于理解分类层级。
+- 注意：机构既做主管部门又做归口单位时，指向它的 `ADMINISTERED_BY` 与 `OVERSEEN_BY` 分别计数；例如工信部 `standard_count` 为去重标准数 529，`degree` 为边数 926。
+
+### API
+
+所有 `/api/*`（除 `/api/health`、`/api/datasets`）都接受 `?dataset=compulsory|recommended|guidance`，缺省为启动参数 `--dataset`（默认 `compulsory`）；未知数据集返回 400，未构建返回 404。
+
+| 路径 | 说明 |
+|---|---|
+| `/api/health` | 健康检查 + 各数据集是否可用 |
+| `/api/datasets` | 数据集列表（名称、条数、构建时间、是否可用） |
+| `/api/stats` | 节点/边统计、数据质量、热门入口 |
+| `/api/search?q=&type=&limit=` | 搜索节点 |
+| `/api/node?id=` | 节点属性 + 分组关联（每组最多 24 个邻居） |
+| `/api/expand?id=&limit=` | 节点及其邻居子图（含 ICS 祖先链） |
+| `/api/overview?mode=org-ics\|org&min_weight=&limit=` | 全景聚合网络 |
+
+## 文件结构
+
+```
+fetch_gb.py                 抓取页数据（curl_cffi，支持 --dataset）
+build_json.sh               jq 合并去重（按数据集）
+build_graph.py              JSON -> SQLite 属性图（支持 --dataset）
+serve.py                    本地 HTTP 服务与图查询 API（支持 --dataset 与网页切换）
+web/index.html              网页
+web/style.css               样式
+web/app.js                  Cytoscape 交互逻辑
+web/vendor/cytoscape.min.js 本地 Cytoscape.js（3.30.4）
+data/gb_compulsory_current_all.json  全量标准 JSON
+data/gb_compulsory_current_all.csv   导出 CSV
+data/pages/                 分页 JSONL + meta.json（强制性）
+data_recommended/           推荐性数据集（pages/ + 全量 JSON + CSV + graph.sqlite）
+data_guidance/              指导性技术文件数据集（pages/ + 全量 JSON + CSV + graph.sqlite）
+logs_recommended/           推荐性抓取日志
+logs_guidance/              指导性技术文件抓取日志
+data/graph.sqlite           图数据库
+logs/                       抓取日志与失败页
+docs/knowledge-graph-sqlite-notes.md  技术方案与复现笔记（含 Agent Prompt）
+```
+
+## 说明
+
+- 若以后需要 Cypher 语法或更大规模图计算，可平滑迁移到嵌入式图库 Kùzu；当前数据规模下 SQLite 属性图在性能、依赖和可移植性上最简单。
+- 网页需通过 `serve.py` 启动后访问；直接双击 `index.html` 无法加载 API 数据。

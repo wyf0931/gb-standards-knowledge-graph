@@ -1,0 +1,37 @@
+# ---------- 密钥 / 本地环境（绝不入库） ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+secrets.json
+credentials.json
+
+# ---------- Python ----------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.ruff_cache/
+.pytest_cache/
+
+# ---------- 系统文件 ----------
+.DS_Store
+Thumbs.db
+
+# ---------- 运行日志 ----------
+logs/
+logs_recommended/
+logs_guidance/
+*.log
+
+# ---------- 数据产物（体积大，可由脚本重建） ----------
+data/
+data_recommended/
+data_guidance/
+iso_deliverables_metadata.csv
+iso_deliverables_metadata.jsonl
+*.sqlite
+*.sqlite.tmp
+*.db

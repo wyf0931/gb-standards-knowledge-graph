@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>国家标准知识图谱</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230ea5e9'/%3E%3Ccircle cx='32' cy='32' r='9' fill='%23fff'/%3E%3Ccircle cx='32' cy='12' r='5' fill='%23bae6fd'/%3E%3Ccircle cx='49' cy='43' r='5' fill='%23bae6fd'/%3E%3Ccircle cx='15' cy='43' r='5' fill='%23bae6fd'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">⚛</div>
+      <div>
+        <h1>国家标准知识图谱</h1>
+        <p id="subtitle">加载中…</p>
+      </div>
+    </div>
+    <nav class="dataset-tabs" id="datasetTabs" aria-label="数据集"></nav>
+    <div class="stats" id="headerStats"></div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar left">
+      <section class="panel">
+        <div class="panel-title">探索节点</div>
+        <div class="search-row">
+          <input id="searchInput" placeholder="标准号 / 机构 / 单位 / 起草人 / ICS" autocomplete="off">
+          <button id="searchBtn" class="primary">搜索</button>
+        </div>
+        <select id="typeFilter" aria-label="节点类型">
+          <option value="">全部类型</option>
+          <option value="standard">国家标准</option>
+          <option value="organization">机构（主管/归口）</option>
+          <option value="draft_unit">起草单位</option>
+          <option value="person">起草人</option>
+          <option value="ics">ICS 分类</option>
+        </select>
+        <div id="searchResults" class="result-list">
+          <div class="muted small">输入关键词搜索，或选择类型查看热门节点。</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">视图</div>
+        <div class="button-grid">
+          <button id="btnOverviewOrgIcs" class="active">机构 × ICS 领域</button>
+          <button id="btnOverviewOrgOrg">机构协作网络</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">热门入口</div>
+        <div id="quickLinks" class="quick-links"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-title">图层过滤</div>
+        <div id="typeToggles" class="toggles"></div>
+      </section>
+
+      <section class="panel legend">
+        <div class="panel-title">图例</div>
+        <div id="legendNodes" class="legend-list"></div>
+        <div class="legend-sep"></div>
+        <div id="legendEdges" class="legend-list"></div>
+      </section>
+    </aside>
+
+    <main class="canvas-wrap">
+      <div id="cy"></div>
+      <div class="canvas-toolbar" role="toolbar" aria-label="画布操作">
+        <button id="btnFit" class="icon-btn" type="button" aria-label="适应画布" data-tip="适应画布">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3"/>
+            <path d="M16 3h3a2 2 0 0 1 2 2v3"/>
+            <path d="M8 21H5a2 2 0 0 1-2-2v-3"/>
+            <path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
+            <rect x="8.5" y="8.5" width="7" height="7" rx="1.5"/>
+          </svg>
+        </button>
+        <button id="btnClear" class="icon-btn" type="button" aria-label="清空画布" data-tip="清空画布">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21"/>
+            <path d="M22 21H7"/>
+            <path d="m5 11 9 9"/>
+          </svg>
+        </button>
+      </div>
+      <div id="hint" class="hint">点击节点查看详情 · 双击节点展开邻居 · 滚轮缩放 · 拖拽平移</div>
+      <div id="loading" class="loading hidden">加载中…</div>
+      <div id="tooltip" class="tooltip hidden"></div>
+      <div id="toast" class="toast hidden"></div>
+    </main>
+
+    <aside class="sidebar right">
+      <div id="detailEmpty" class="panel empty-detail">
+        <div class="panel-title">节点详情</div>
+        <p>点击画布中的节点查看信息；或从左侧搜索标准、机构、起草单位、起草人、ICS 分类开始探索。</p>
+        <p class="muted small">图数据模型：以标准（STD_CODE4）为核心，连接主管部门 / 归口机构、起草单位、起草人（按哈希 ID 去重）、ICS 分类层级。三套数据集（强制性 / 推荐性 / 指导性技术文件）各自独立成库，可在顶部切换，互不混合。</p>
+        <ul class="tips">
+          <li><b>单击节点</b>：查看属性与关联关系</li>
+          <li><b>双击节点</b>：展开 / 合并其邻居</li>
+          <li><b>右侧关联列表</b>：点击邻居可跳转</li>
+          <li><b>视图按钮</b>：切换机构 × 领域全景与机构协作网络</li>
+        </ul>
+      </div>
+      <div id="detailContent" class="detail-content hidden"></div>
+    </aside>
+  </div>
+
+  <script src="/vendor/cytoscape.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
