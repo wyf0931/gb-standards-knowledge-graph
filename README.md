@@ -2,11 +2,32 @@
 
 > 可复用的方法论笔记（含给 Agent 的复现 Prompt）：[`docs/knowledge-graph-sqlite-notes.md`](docs/knowledge-graph-sqlite-notes.md)
 
+![机构 × ICS 领域全景](docs/screenshot-overview.png)
+
+![标准节点邻居子图](docs/screenshot-node.png)
+
 本项目包含三部分：
 
 1. 抓取全国标准信息公共服务平台「强制性 / 现行」全部 1,971 条国家标准（`fetch_gb.py`）
 2. 用 jq 合并去重为全量 JSON / CSV（`build_json.sh`）
 3. 从 JSON 构建轻量级图数据库 `data/graph.sqlite`，并提供交互式网页探索（`build_graph.py` + `serve.py` + Cytoscape.js）
+
+## 快速开始
+
+仓库只含代码与文档（`data*/`、`*.sqlite`、`logs*/` 等体积大且可由脚本重建的产物已在 `.gitignore` 排除）。从零重建只需四步：
+
+```bash
+git clone https://github.com/wyf0931/gb-standards-knowledge-graph.git
+cd gb-standards-knowledge-graph
+python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
+
+env -u http_proxy -u https_proxy -u all_proxy .venv/bin/python fetch_gb.py   # 1. 抓取（~20 页）
+./build_json.sh                                                               # 2. jq 合并去重
+.venv/bin/python build_graph.py                                               # 3. 建 SQLite 属性图
+.venv/bin/python serve.py --open                                              # 4. 打开 http://127.0.0.1:8765
+```
+
+> 推荐性（46,036 条）与指导性技术文件（943 条）把 `--dataset` 换成 `recommended` / `guidance` 即可。
 
 ## 1. 抓取与整理
 
@@ -204,6 +225,7 @@ LIMIT 20;
 - **点击节点**：右侧查看全部属性、分组关联关系与可点击邻居。
 - **双击节点**：合并展开其邻居（单页最多先加载 160 个邻居，按重要度排序并提示截断）。
 - **图层过滤**：按节点类型显隐；图例展示节点/边颜色与数量。
+- **画布工具**：画布右上角浮动工具栏提供「适应画布」与「清空画布」两个图标按钮（hover 显示文案，键盘可达）。
 - **ICS 层级**：展开标准时自动补全其 ICS 祖先链，便于理解分类层级。
 - 注意：机构既做主管部门又做归口单位时，指向它的 `ADMINISTERED_BY` 与 `OVERSEEN_BY` 分别计数；例如工信部 `standard_count` 为去重标准数 529，`degree` 为边数 926。
 
@@ -242,6 +264,8 @@ logs_guidance/              指导性技术文件抓取日志
 data/graph.sqlite           图数据库
 logs/                       抓取日志与失败页
 docs/knowledge-graph-sqlite-notes.md  技术方案与复现笔记（含 Agent Prompt）
+docs/screenshot-overview.png  网页截图：机构 × ICS 领域全景
+docs/screenshot-node.png      网页截图：标准节点邻居子图
 ```
 
 ## 说明
