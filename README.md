@@ -35,11 +35,11 @@ env -u http_proxy -u https_proxy -u all_proxy .venv/bin/python fetch_gb.py   # 1
 
 `fetch_gb.py` 按 `--dataset` 分类型抓取，每套数据有独立的页目录、日志目录与全量 JSON：
 
-| `--dataset` | 检索类型 | 分页目录 | 日志目录 | 全量 JSON | 条数 |
+| `--dataset` | 检⁠索⁠类⁠型 | 分页目录 | 日志目录 | 全量 JSON | 条数 |
 |---|---|---|---|---|---:|
-| `compulsory`（默认） | 强制性 / 现行 | `data/pages/` | `logs/` | `data/gb_compulsory_current_all.json` | 1,971 |
-| `recommended` | 推荐性 / 现行 | `data_recommended/pages/` | `logs_recommended/` | `data_recommended/gb_recommended_current_all.json` | 46,036 |
-| `guidance` | 指导性技术文件 / 现行 | `data_guidance/pages/` | `logs_guidance/` | `data_guidance/gb_guidance_current_all.json` | 943 |
+| `compulsory`（默认） | 强⁠制⁠性⁠ /⁠ 现⁠行 | `data/pages/` | `logs/` | `data/gb_compulsory_current_all.json` | 1,971 |
+| `recommended` | 推⁠荐⁠性⁠ /⁠ 现⁠行 | `data_recommended/pages/` | `logs_recommended/` | `data_recommended/gb_recommended_current_all.json` | 46,036 |
+| `guidance` | 指⁠导⁠性⁠技⁠术⁠文⁠件⁠ /⁠ 现⁠行 | `data_guidance/pages/` | `logs_guidance/` | `data_guidance/gb_guidance_current_all.json` | 943 |
 
 ```bash
 .venv/bin/python fetch_gb.py --dataset guidance
