@@ -19,14 +19,16 @@
 ```bash
 git clone https://github.com/wyf0931/gb-standards-knowledge-graph.git
 cd gb-standards-knowledge-graph
-python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
+uv sync          # 按 uv.lock 创建 .venv；Python 3.13 由 .python-version 锁定，缺失时自动下载
 
-env -u http_proxy -u https_proxy -u all_proxy .venv/bin/python fetch_gb.py   # 1. 抓取（~20 页）
-./build_json.sh                                                               # 2. jq 合并去重
-.venv/bin/python build_graph.py                                               # 3. 建 SQLite 属性图
-.venv/bin/python serve.py --open                                              # 4. 打开 http://127.0.0.1:8765
+env -u http_proxy -u https_proxy -u all_proxy uv run python fetch_gb.py   # 1. 抓取（~20 页）
+./build_json.sh                                                           # 2. jq 合并去重
+uv run python build_graph.py                                              # 3. 建 SQLite 属性图
+uv run python serve.py --open                                             # 4. 打开 http://127.0.0.1:8765
 ```
 
+> 未安装 uv：`brew install uv` 或 `curl -LsSf https://astral.sh/uv/install.sh | sh`；也可退回 pip：
+> `python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt`，再把上文的 `uv run python` 换成 `.venv/bin/python`。
 > 推荐性（46,036 条）与指导性技术文件（943 条）把 `--dataset` 换成 `recommended` / `guidance` 即可。
 
 ## 1. 抓取与整理
@@ -42,29 +44,32 @@ env -u http_proxy -u https_proxy -u all_proxy .venv/bin/python fetch_gb.py   # 1
 | `guidance` | 指⁠导⁠性⁠技⁠术⁠文⁠件⁠ /⁠ 现⁠行 | `data_guidance/pages/` | `logs_guidance/` | `data_guidance/gb_guidance_current_all.json` | 943 |
 
 ```bash
-.venv/bin/python fetch_gb.py --dataset guidance
+uv run python fetch_gb.py --dataset guidance
 ./build_json.sh --dataset guidance
 ```
 
 > 本机若开着代理（`http_proxy`/`https_proxy`），`std.samr.gov.cn` 的 TLS 握手会被中断（SSL_ERROR_SYSCALL）。
-> 抓取时请直连：`env -u http_proxy -u https_proxy -u all_proxy .venv/bin/python fetch_gb.py --dataset guidance`。
+> 抓取时请直连：`env -u http_proxy -u https_proxy -u all_proxy uv run python fetch_gb.py --dataset guidance`。
 > 接口对频率敏感，实测 4 并发 + 0.4s 间隔会返回 403「访问过于频繁」，建议 `--workers 2 --min-interval 1.5`。
 
 > 说明：三套数据集各自独立建图（见下文「构建图数据库」），图数据库与网页均支持按数据集切换，互不混合。
 
 ### 环境
 
-已在本目录创建 `.venv`（Python 3.13）并安装 `curl_cffi`。如需重建：
+依赖与 Python 版本声明在 `pyproject.toml` + `uv.lock` + `.python-version`（**Python 3.13**，唯一第三方依赖 `curl_cffi`）。重建环境：
 
 ```bash
-python3.13 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+uv sync            # 推荐：自动创建 / 同步 .venv，依赖版本由 uv.lock 锁定
+# 或不使用 uv：
+python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ```
+
+> `requirements.txt` 是 `pyproject.toml` 的导出产物（`uv export --format requirements-txt --no-hashes --no-emit-project -o requirements.txt`），仅供无 uv 的环境；改依赖请改 `pyproject.toml` 并重新 `uv sync`。
 
 ### 抓取
 
 ```bash
-.venv/bin/python fetch_gb.py
+uv run python fetch_gb.py
 ```
 
 - 接口 `total=1971`，默认 `pageSize=100`（接口实测支持），共 20 页。
@@ -164,10 +169,10 @@ meta(key TEXT PRIMARY KEY, value JSON)
 | `guidance` | `data_guidance/gb_guidance_current_all.json` | `data_guidance/graph.sqlite` | 19,168 | 31,432 |
 
 ```bash
-.venv/bin/python build_graph.py                       # compulsory
-.venv/bin/python build_graph.py --dataset recommended
-.venv/bin/python build_graph.py --dataset guidance
-.venv/bin/python build_graph.py --dataset all          # 依次构建三套
+uv run python build_graph.py                       # compulsory
+uv run python build_graph.py --dataset recommended
+uv run python build_graph.py --dataset guidance
+uv run python build_graph.py --dataset all          # 依次构建三套
 ```
 
 输出写入各自目录（临时文件写入后原子替换）。数据质量统计会写入 `meta` 表并打印；`meta` 中同时记录 `dataset` 与 `label`。
@@ -211,9 +216,9 @@ LIMIT 20;
 ## 3. 交互式网页
 
 ```bash
-.venv/bin/python serve.py                          # http://127.0.0.1:8765（默认 compulsory）
-.venv/bin/python serve.py --dataset recommended     # 默认打开推荐性数据集
-.venv/bin/python serve.py --port 9000 --open
+uv run python serve.py                          # http://127.0.0.1:8765（默认 compulsory）
+uv run python serve.py --dataset recommended     # 默认打开推荐性数据集
+uv run python serve.py --port 9000 --open
 ```
 
 网页由 Python 标准库 HTTP 服务 + SQLite 查询 API + 本地 Cytoscape.js 组成（无前端构建步骤、无需联网 CDN）：
@@ -246,6 +251,10 @@ LIMIT 20;
 ## 文件结构
 
 ```
+pyproject.toml              项目元数据与依赖声明（uv 的单一事实源）
+uv.lock                     依赖锁定文件（含哈希，保证可复现）
+.python-version             锁定 Python 3.13
+requirements.txt            由 pyproject 导出的 pip 兼容清单（无 uv 时使用）
 fetch_gb.py                 抓取页数据（curl_cffi，支持 --dataset）
 build_json.sh               jq 合并去重（按数据集）
 build_graph.py              JSON -> SQLite 属性图（支持 --dataset）

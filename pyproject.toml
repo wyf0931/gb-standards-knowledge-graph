@@ -1,0 +1,13 @@
+[project]
+name = "gb-standards-kg"
+version = "0.1.0"
+description = "国家标准（强制性 / 推荐性 / 指导性技术文件）抓取 → SQLite 属性图 → 交互式网页知识图谱"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "curl-cffi>=0.17.0",
+]
+
+# 本项目是脚本集合（无包结构），uv 只负责解析依赖与创建 .venv
+[tool.uv]
+package = false
