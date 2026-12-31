@@ -35,3 +35,6 @@ iso_deliverables_metadata.jsonl
 *.sqlite
 *.sqlite.tmp
 *.db
+
+# ---------- ops.sh 运行时状态 ----------
+.run/

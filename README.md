@@ -221,6 +221,31 @@ uv run python serve.py --dataset recommended     # 默认打开推荐性数据�
 uv run python serve.py --port 9000 --open
 ```
 
+### 运维脚本 `bin/ops.sh`
+
+日常启停推荐用 `bin/ops.sh`（后台运行 + 健康检查 + PID 管理，日志追加到 `serve.log`）：
+
+```bash
+bin/ops.sh start                                  # 后台启动（默认 127.0.0.1:8765，compulsory）
+bin/ops.sh start -p 9000 --dataset recommended --open
+bin/ops.sh status                                 # 状态 + PID + /api/health（退出码 0 运行 / 3 未运行）
+bin/ops.sh restart                                # 不传参数则沿用上次 start 的参数
+bin/ops.sh restart -p 9100                        # 换端口重启
+bin/ops.sh stop                                   # 停止并等待端口释放
+```
+
+| 选项 | 说明 |
+|---|---|
+| `-p, --port PORT` | 监听端口（默认 8765） |
+| `--host HOST` | 监听地址（默认 127.0.0.1） |
+| `--dataset NAME` | 默认数据集：`compulsory` / `recommended` / `guidance` |
+| `--open` | 启动后自动打开浏览器 |
+| `-h, --help` | 帮助 |
+
+- 运行状态保存在 `.run/`（`ops.pid` / `ops.state`，已 gitignore）；`status` / `restart` 会沿用上次保存的 host/port/dataset。
+- 解释器自动选择：`uv run python`（探测失败时回退 `.venv/bin/python` → `python3`），也可用 `OPS_PYTHON=...` 指定。
+- 安全护栏：启动前检查端口占用（被非本项目进程占用则拒绝），停止前用工作目录校验目标进程确实是本项目的 `serve.py`。
+
 网页由 Python 标准库 HTTP 服务 + SQLite 查询 API + 本地 Cytoscape.js 组成（无前端构建步骤、无需联网 CDN）：
 
 - **数据集切换**：顶部标签在强制性 / 推荐性 / 指导性技术文件三套独立图谱间切换（未构建的数据集自动置灰）；切换时重置画布并重新加载该数据集的统计与全景。
@@ -255,6 +280,7 @@ pyproject.toml              项目元数据与依赖声明（uv 的单一事实�
 uv.lock                     依赖锁定文件（含哈希，保证可复现）
 .python-version             锁定 Python 3.13
 requirements.txt            由 pyproject 导出的 pip 兼容清单（无 uv 时使用）
+bin/ops.sh                  服务运维脚本 start/stop/status/restart
 fetch_gb.py                 抓取页数据（curl_cffi，支持 --dataset）
 build_json.sh               jq 合并去重（按数据集）
 build_graph.py              JSON -> SQLite 属性图（支持 --dataset）
