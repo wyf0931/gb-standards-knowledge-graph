@@ -1,15 +1,15 @@
 """国家标准知识图谱 · 数据挖掘与商业价值分析包。
 
-本包只做**只读分析**：不修改 `data*/graph.sqlite`，不联网，不依赖第三方库。
+本包只做**只读分析**：不修改 `data/*/graph.sqlite`，不联网，不依赖第三方库。
 
-导入即安全：``import mining`` 不打开数据库、不执行查询、无副作用。
+导入即安全：``import gbkg.mining`` 不打开数据库、不执行查询、无副作用。
 真正连库发生在调用具体函数时（每个函数内部自行建立 ``mode=ro`` 连接）。
 
 公开入口
 --------
 分析查询（均返回 JSON 可序列化的 dict，带 ``dataset`` 字段与 ``query_timings``）::
 
-    from mining import queries
+    from gbkg.mining import queries
     queries.ics_coverage("compulsory")        # ICS 领域强制性/推荐性覆盖错配
     queries.org_collaboration("compulsory")   # 机构共同主管/归口网络
     queries.draft_unit_hotspots("compulsory") # 起草单位集中度（HHI/CR-n）
@@ -23,9 +23,9 @@
 
 报告 CLI::
 
-    python -m mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json
+    python -m gbkg.mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json
 
-其他协作者（``kg_core.py`` / ``mcp_server.py`` / ``kg_cli.py``）请通过本模块的
+其他协作者（``gbkg.core`` / ``gbkg.mcp`` / ``gbkg.cli``）请通过本模块的
 公开函数懒加载调用，不要依赖内部以下划线开头的实现。
 """
 

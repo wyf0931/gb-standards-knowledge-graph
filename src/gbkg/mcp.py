@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """国家标准知识图谱 MCP server（stdio，纯标准库，JSON-RPC 2.0）。
 
-把 `kg_core.py` 的只读图查询能力暴露给任意 MCP 客户端（Claude Desktop / Cursor /
+把 `core.py` 的只读图查询能力暴露给任意 MCP 客户端（Claude Desktop / Cursor /
 自研 agent），全部工具都只读，绝不写库、不联网。
 
 用法:
-    .venv/bin/python mcp_server.py                     # 默认 compulsory 数据集
-    .venv/bin/python mcp_server.py --dataset recommended
-    .venv/bin/python mcp_server.py --db /abs/graph.sqlite
-    .venv/bin/python mcp_server.py --list-tools         # 打印工具 schema（调试用）
-    .venv/bin/python mcp_server.py --help
+    uv run gbkg-mcp                     # 默认 compulsory 数据集
+    uv run gbkg-mcp --dataset recommended
+    uv run gbkg-mcp --db /abs/graph.sqlite
+    uv run gbkg-mcp --list-tools         # 打印工具 schema（调试用）
+    uv run gbkg-mcp --help
 
 协议: 每行一条 JSON-RPC 2.0 消息（LSP 风格 framing），stdout 只输出协议消息，
 所有日志走 stderr。支持 initialize / notifications/initialized / tools/list /
@@ -28,7 +28,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-import kg_core
+from . import core
 
 SERVER_NAME = "gb-standards-kg"
 SERVER_VERSION = "1.0.0"
@@ -61,21 +61,21 @@ def _schema(properties: dict[str, dict], required: list[str] | None = None) -> d
 
 DATA_SET_PROP = {
     "type": "string",
-    "enum": list(kg_core.DATASETS),
+    "enum": list(core.DATASETS),
     "description": "数据集：compulsory(强制性) / recommended(推荐性) / guidance(指导性技术文件)，缺省为服务端 --dataset",
 }
 LIMIT_PROP = {
     "type": "integer",
     "description": "返回条数上限",
     "minimum": 1,
-    "maximum": kg_core.SQL_MAX_ROWS,
+    "maximum": core.SQL_MAX_ROWS,
 }
 
 
 class Server:
     """MCP stdio server：持有默认数据集与工具表。"""
 
-    def __init__(self, dataset: str = kg_core.DEFAULT_DATASET, db_path: str | None = None):
+    def __init__(self, dataset: str = core.DEFAULT_DATASET, db_path: str | None = None):
         self.dataset = dataset
         self.db_path = db_path
         self.mining_error: str | None = None
@@ -84,9 +84,9 @@ class Server:
     # -- 参数处理 -------------------------------------------------------- #
     def _dataset(self, args: dict[str, Any]) -> str:
         name = str(args.get("dataset") or self.dataset)
-        if name not in kg_core.DATASETS:
-            raise kg_core.DatasetError(
-                f"未知数据集: {name}（可选：{' / '.join(kg_core.DATASETS)}）"
+        if name not in core.DATASETS:
+            raise core.DatasetError(
+                f"未知数据集: {name}（可选：{' / '.join(core.DATASETS)}）"
             )
         return name
 
@@ -112,7 +112,7 @@ class Server:
                         "q": {"type": "string", "description": "关键词；可为空", "default": ""},
                         "type": {
                             "type": "string",
-                            "enum": list(kg_core.NODE_TYPE_LABELS),
+                            "enum": list(core.NODE_TYPE_LABELS),
                             "description": "限定节点类型（可选）",
                         },
                         "limit": {**LIMIT_PROP, "default": 30, "maximum": 100},
@@ -161,7 +161,7 @@ class Server:
                         "id": {"type": "string", "description": "节点 ID"},
                         "edge_type": {
                             "type": "string",
-                            "enum": list(kg_core.EDGE_TYPE_LABELS),
+                            "enum": list(core.EDGE_TYPE_LABELS),
                             "description": "限定边类型（可选）",
                         },
                         "direction": {
@@ -244,7 +244,7 @@ class Server:
                 "inputSchema": _schema(
                     {
                         "sql": {"type": "string", "description": "单条 SELECT/WITH 语句"},
-                        "limit": {**LIMIT_PROP, "default": 100, "maximum": kg_core.SQL_MAX_ROWS},
+                        "limit": {**LIMIT_PROP, "default": 100, "maximum": core.SQL_MAX_ROWS},
                         "dataset": DATA_SET_PROP,
                     },
                     ["sql"],
@@ -257,16 +257,16 @@ class Server:
 
     # -- 各工具实现 ------------------------------------------------------ #
     def tool_search(self, args: dict[str, Any]) -> dict:
-        return kg_core.search(
+        return core.search(
             dataset=self._dataset(args),
             q=str(args.get("q", "")),
             type=str(args.get("type", "") or ""),
-            limit=kg_core.clamp_int(args.get("limit", 30), 1, 100, 30),
+            limit=core.clamp_int(args.get("limit", 30), 1, 100, 30),
             db_path=self._db(args),
         )
 
     def tool_node(self, args: dict[str, Any]) -> dict:
-        result = kg_core.node(
+        result = core.node(
             dataset=self._dataset(args),
             id=str(args.get("id", "")),
             db_path=self._db(args),
@@ -276,10 +276,10 @@ class Server:
         return result
 
     def tool_expand(self, args: dict[str, Any]) -> dict:
-        result = kg_core.expand(
+        result = core.expand(
             dataset=self._dataset(args),
             id=str(args.get("id", "")),
-            limit=kg_core.clamp_int(args.get("limit", 160), 1, 600, 160),
+            limit=core.clamp_int(args.get("limit", 160), 1, 600, 160),
             db_path=self._db(args),
         )
         if result is None:
@@ -287,12 +287,12 @@ class Server:
         return result
 
     def tool_neighbors(self, args: dict[str, Any]) -> dict:
-        result = kg_core.neighbors(
+        result = core.neighbors(
             dataset=self._dataset(args),
             id=str(args.get("id", "")),
             edge_type=str(args.get("edge_type", "") or "") or None,
             direction=str(args.get("direction", "both")),
-            limit=kg_core.clamp_int(args.get("limit", 80), 1, 600, 80),
+            limit=core.clamp_int(args.get("limit", 80), 1, 600, 80),
             db_path=self._db(args),
         )
         if result is None:
@@ -300,34 +300,34 @@ class Server:
         return result
 
     def tool_path(self, args: dict[str, Any]) -> dict:
-        return kg_core.path(
+        return core.path(
             dataset=self._dataset(args),
             src=str(args.get("src", "")),
             dst=str(args.get("dst", "")),
-            max_hops=kg_core.clamp_int(args.get("max_hops", 4), 1, 6, 4),
+            max_hops=core.clamp_int(args.get("max_hops", 4), 1, 6, 4),
             db_path=self._db(args),
         )
 
     def tool_stats(self, args: dict[str, Any]) -> dict:
-        return kg_core.stats(dataset=self._dataset(args), db_path=self._db(args))
+        return core.stats(dataset=self._dataset(args), db_path=self._db(args))
 
     def tool_overview(self, args: dict[str, Any]) -> dict:
-        return kg_core.overview(
+        return core.overview(
             dataset=self._dataset(args),
             mode=str(args.get("mode", "org-ics")),
-            min_weight=kg_core.clamp_int(args.get("min_weight", 2), 1, 100, 2),
-            limit=kg_core.clamp_int(args.get("limit", 240), 10, 600, 240),
+            min_weight=core.clamp_int(args.get("min_weight", 2), 1, 100, 2),
+            limit=core.clamp_int(args.get("limit", 240), 10, 600, 240),
             db_path=self._db(args),
         )
 
     def tool_sql(self, args: dict[str, Any]) -> dict:
         statement = args.get("sql")
         if not isinstance(statement, str) or not statement.strip():
-            raise kg_core.QueryError("参数 sql 必须是非空字符串")
-        return kg_core.sql(
+            raise core.QueryError("参数 sql 必须是非空字符串")
+        return core.sql(
             dataset=self._dataset(args),
             sql=statement,
-            limit=kg_core.clamp_int(args.get("limit", 100), 1, kg_core.SQL_MAX_ROWS, 100),
+            limit=core.clamp_int(args.get("limit", 100), 1, core.SQL_MAX_ROWS, 100),
             db_path=self._db(args),
         )
 
@@ -353,7 +353,7 @@ class Server:
                     "title": spec.get("title") or spec["name"],
                     "description": spec.get("description") or f"数据挖掘工具 {spec['name']}（来自 mining 包）",
                     "inputSchema": spec.get("inputSchema")
-                    or schema_from_callable(handler, dataset_enum=list(kg_core.DATASETS)),
+                    or schema_from_callable(handler, dataset_enum=list(core.DATASETS)),
                     "handler": make_wrapper(handler, spec["name"]),
                     "_mining": True,
                 }
@@ -378,7 +378,7 @@ class Server:
             raise KeyError(name)
         args = arguments or {}
         if not isinstance(args, dict):
-            raise kg_core.QueryError("arguments 必须是对象")
+            raise core.QueryError("arguments 必须是对象")
         return tool["handler"](args)
 
 
@@ -388,7 +388,7 @@ class Server:
 def load_mining() -> Any | None:
     """若存在 mining/ 包则导入；任何异常都视为「不可用」并记录到 stderr。"""
     try:
-        import mining  # type: ignore[import-not-found]
+        from . import mining
     except ModuleNotFoundError:
         return None
     except Exception:  # noqa: BLE001 - 第三方包导入失败不应拖垮 MCP server
@@ -539,7 +539,7 @@ def call_mining(
             kwargs["db_path"] = db_path
         unexpected = set(kwargs) - set(params)
         if unexpected:
-            raise kg_core.QueryError(
+            raise core.QueryError(
                 f"{tool_name} 不接受参数: {', '.join(sorted(unexpected))}"
             )
     return fn(**kwargs)
@@ -632,7 +632,7 @@ def server_tools_call(server: Server, params: dict[str, Any]) -> dict:
     except KeyError:
         known = ", ".join(tool["name"] for tool in server.tools)
         raise InvalidParams(f"Unknown tool: {name}（可用：{known}）") from None
-    except (kg_core.DatasetError, kg_core.QueryError, LookupError) as exc:
+    except (core.DatasetError, core.QueryError, LookupError) as exc:
         return {
             "content": [text_content({"error": str(exc), "tool": name})],
             "isError": True,
@@ -678,15 +678,15 @@ def write_message(stdout: Any, payload: Any) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="mcp_server.py",
+        prog="gbkg-mcp",
         description=(
             "国家标准知识图谱 MCP server（stdio / JSON-RPC 2.0，纯标准库）。"
             "每个客户端请求一行 JSON；stdout 只输出协议消息，日志走 stderr。"
         ),
         epilog=(
             "示例：\n"
-            "  .venv/bin/python mcp_server.py --dataset recommended\n"
-            "  .venv/bin/python mcp_server.py --list-tools\n"
+            "  uv run gbkg-mcp --dataset recommended\n"
+            "  uv run gbkg-mcp --list-tools\n"
             "MCP 客户端配置（Claude Desktop / Cursor）：\n"
             '  {"mcpServers": {"gb-standards-kg": {"command": "/abs/.venv/bin/python",'
             ' "args": ["/abs/mcp_server.py", "--dataset", "compulsory"]}}}'
@@ -695,8 +695,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--dataset",
-        choices=sorted(kg_core.DATASETS),
-        default=kg_core.DEFAULT_DATASET,
+        choices=sorted(core.DATASETS),
+        default=core.DEFAULT_DATASET,
         help="默认数据集：compulsory / recommended / guidance（默认 compulsory，工具入参可覆盖）",
     )
     parser.add_argument(
@@ -716,10 +716,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"错误：--db 指向的数据库不存在: {args.db}", file=sys.stderr)
         return 3
     if not args.db:
-        available = kg_core.available_datasets()
+        available = core.available_datasets()
         if not available:
             print(
-                "错误：找不到任何图数据库，请先运行 .venv/bin/python build_graph.py --dataset all",
+                "错误：找不到任何图数据库，请先运行 uv run gbkg-graph --dataset all",
                 file=sys.stderr,
             )
             return 3
@@ -744,7 +744,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sys.stderr.write(
         f"[{SERVER_NAME}] MCP stdio server 就绪：dataset={args.dataset} "
-        f"db={args.db or kg_core.DATASETS[args.dataset]['db']} tools={len(server.tools)}\n"
+        f"db={args.db or core.DATASETS[args.dataset]['db']} tools={len(server.tools)}\n"
     )
     sys.stderr.flush()
     try:

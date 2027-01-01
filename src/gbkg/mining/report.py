@@ -2,10 +2,10 @@
 
 用法::
 
-    python -m mining.report                        # 默认 --dataset all
-    python -m mining.report --dataset compulsory
-    python -m mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json
-    python -m mining.report --dataset all --json-only --out-dir analysis
+    python -m gbkg.mining.report                        # 默认 --dataset all
+    python -m gbkg.mining.report --dataset compulsory
+    python -m gbkg.mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json
+    python -m gbkg.mining.report --dataset all --json-only --out-dir analysis
 
 产物：
     docs/BUSINESS_INSIGHTS.md          （默认 Markdown 报告）
@@ -25,10 +25,12 @@ import sys
 import time
 from pathlib import Path
 
+from gbkg.paths import ANALYSIS_DIR, DOCS_DIR
+
 from . import queries as Q
 
-DEFAULT_OUT = Q.BASE_DIR / "docs" / "BUSINESS_INSIGHTS.md"
-DEFAULT_OUT_DIR = Q.BASE_DIR / "analysis"
+DEFAULT_OUT = DOCS_DIR / "BUSINESS_INSIGHTS.md"
+DEFAULT_OUT_DIR = ANALYSIS_DIR
 
 
 # --------------------------------------------------------------------------
@@ -93,7 +95,7 @@ def collect(datasets: list[str], limit: int = 20) -> dict:
             missing.append(ds)
     if not results:
         raise SystemExit(
-            "没有任何可用的图数据库。请先运行 python build_graph.py --dataset all"
+            "没有任何可用的图数据库。请先运行 uv run gbkg-graph --dataset all"
         )
     return {
         "generated_at": Q._now(),
@@ -121,14 +123,14 @@ def section_header(payload: dict) -> str:
     lines = [
         "# 国家标准知识图谱 · 自动化数据挖掘与商业价值洞察",
         "",
-        "> 本报告由 `python -m mining.report` 从三套 SQLite 属性图**自动生成**，"
+        "> 本报告由 `python -m gbkg.mining.report` 从三套 SQLite 属性图**自动生成**，"
         "全部数字来自同一次运行的只读查询，未做任何人工调整。",
         ">",
         f"> - 生成时间：`{payload['generated_at']}`",
         f"> - 数据集：{'、'.join(Q.dataset_label(d) for d in available)}"
         + (f"（缺失：{'、'.join(payload['missing'])}）" if payload["missing"] else ""),
         f"> - 数据快照（图构建时间）：{'；'.join(built)}",
-        "> - 复跑命令：`python -m mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json`",
+        "> - 复跑命令：`python -m gbkg.mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json`",
         "> - 规模："
         + "；".join(
             f"{Q.dataset_label(ds)} {num(o['totals'][ds]['standards'])} 标准 / "
@@ -141,7 +143,7 @@ def section_header(payload: dict) -> str:
         lines.append(
             "> ⚠️ 未构建的数据集已在本次报告中跳过："
             + "、".join(f"`{d}`" for d in payload["missing"])
-            + "（重建：`python build_graph.py --dataset " + payload["missing"][0] + "`）"
+            + "（重建：`uv run gbkg-graph --dataset " + payload["missing"][0] + "`）"
         )
         lines.append("")
     return "\n".join(lines)
@@ -208,7 +210,7 @@ def section_executive(payload: dict, anchor: str) -> str:
         "",
         f"> 机会打分口径见 [商业价值机会矩阵](#4-商业价值机会矩阵)；"
         f"全部 {len(opps)} 个机会的得分由 `value_opportunities()` 输出，"
-        f"可 `python -m mining.report --json` 取原始 JSON 复核。",
+        f"可 `python -m gbkg.mining.report --json` 取原始 JSON 复核。",
         "",
     ]
     return "\n".join(lines)
@@ -908,16 +910,16 @@ def section_pipeline(payload: dict) -> str:
         "```bash",
         "# 1) 抓取 + 建图（数据侧，已有脚本，按需）",
         'for ds in compulsory recommended guidance; do',
-        '  env -u http_proxy -u https_proxy uv run python fetch_gb.py --dataset "$ds"',
+        '  env -u http_proxy -u https_proxy uv run gbkg-fetch --dataset "$ds"',
         '  ./bin/build_json.sh --dataset "$ds"',
-        '  uv run python build_graph.py --dataset "$ds"',
+        '  uv run gbkg-graph --dataset "$ds"',
         'done',
         "",
         "# 2) 挖掘 + 报告（本模块，只读，不写库）",
-        "uv run python -m mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json",
+        "uv run gbkg-report --dataset all --out docs/BUSINESS_INSIGHTS.md --json",
         "",
         "# 3) 只要原始结果（供下游服务/BI 消费）",
-        "uv run python -m mining.report --dataset all --json-only --out-dir analysis",
+        "uv run gbkg-report --dataset all --json-only --out-dir analysis",
         "```",
         "",
         "### 5.2 产物",
@@ -932,7 +934,7 @@ def section_pipeline(payload: dict) -> str:
         "",
         "```cron",
         "0 3 * * 1 cd /path/to/qzbz && "
-        "uv run python -m mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json "
+        "uv run gbkg-report --dataset all --out docs/BUSINESS_INSIGHTS.md --json "
         ">> logs/mining/report.log 2>&1",
         "```",
         "",
@@ -1053,7 +1055,7 @@ def section_method(payload: dict, anchor: str) -> str:
         "### 6.4 如何复现报告里的每个数字",
         "",
         "```bash",
-        "uv run python -m mining.report --dataset all --json --out /tmp/insights.md",
+        "uv run gbkg-report --dataset all --json --out /tmp/insights.md",
         "uv run python -c \"import json;d=json.load(open('analysis/all.json'));",
         "print(d['results']['compulsory']['ics_coverage']['gap_summary'])\"",
         "```",
@@ -1159,7 +1161,7 @@ def print_summary(payload: dict, markdown_path: Path | None) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        prog="python -m mining.report",
+        prog="python -m gbkg.mining.report",
         description="国家标准知识图谱：自动化数据挖掘 + 商业价值洞察报告（只读）",
     )
     parser.add_argument(

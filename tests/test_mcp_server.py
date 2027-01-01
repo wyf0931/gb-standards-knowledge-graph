@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`mcp_server.py` 的真实协议往返测试（纯标准库 unittest）。
+"""`gbkg.mcp` 的真实协议往返测试（纯标准库 unittest）。
 
 用 `subprocess.Popen` 起真实 stdio server，按 LSP 风格逐行收发 JSON-RPC 2.0：
 ``initialize`` → ``notifications/initialized`` → ``tools/list`` → ``tools/call`` 成功/失败。
@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVER = ROOT / "mcp_server.py"
+SERVER = ["-m", "gbkg.mcp"]
 
 SERVER_NAME = "gb-standards-kg"
 BUILTIN_TOOLS = {
@@ -51,7 +51,7 @@ class StdioMCPClient:
         env.setdefault("PYTHONIOENCODING", "utf-8")
         self._stderr = _open_stderr_log()
         self.proc = subprocess.Popen(
-            [sys.executable, "-u", str(SERVER), *server_args],
+            [sys.executable, "-u", *SERVER, *server_args],
             cwd=str(ROOT),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -332,7 +332,7 @@ class TestListToolsFlag(unittest.TestCase):
         env = dict(os.environ)
         env.setdefault("PYTHONIOENCODING", "utf-8")
         proc = subprocess.run(
-            [sys.executable, str(SERVER), "--list-tools"],
+            [sys.executable, *SERVER, "--list-tools"],
             cwd=str(ROOT),
             capture_output=True,
             text=True,

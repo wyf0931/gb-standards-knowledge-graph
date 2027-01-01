@@ -51,22 +51,22 @@ __all__ = [
     "analyse_dataset",
 ]
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+from gbkg.paths import DATA_DIR
 
 DATASETS: dict[str, dict] = {
     "compulsory": {
         "label": "强制性",
-        "db": BASE_DIR / "data" / "compulsory" / "graph.sqlite",
+        "db": DATA_DIR / "compulsory" / "graph.sqlite",
         "std_prefix": "GB",
     },
     "recommended": {
         "label": "推荐性",
-        "db": BASE_DIR / "data" / "recommended" / "graph.sqlite",
+        "db": DATA_DIR / "recommended" / "graph.sqlite",
         "std_prefix": "GB/T",
     },
     "guidance": {
         "label": "指导性技术文件",
-        "db": BASE_DIR / "data" / "guidance" / "graph.sqlite",
+        "db": DATA_DIR / "guidance" / "graph.sqlite",
         "std_prefix": "GB/Z",
     },
 }
@@ -147,7 +147,7 @@ def _open(dataset: str):
     if not path.exists():
         raise FileNotFoundError(
             f"数据集 {dataset} 的图数据库不存在：{path}\n"
-            f"请先运行：python build_graph.py --dataset {dataset}"
+            f"请先运行：uv run gbkg-graph --dataset {dataset}"
         )
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=15)
     try:

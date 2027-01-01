@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`kg_cli.py` 命令行的端到端测试（纯标准库 unittest）。
+"""`gbkg.cli` 命令行的端到端测试（纯标准库 unittest）。
 
 通过真实子进程调用 CLI，验证「退出码契约 + stdout 为可解析 JSON」，
 不直调函数。
@@ -17,9 +17,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CLI = ROOT / "kg_cli.py"
+CLI = ["-m", "gbkg.cli"]
 
-# 退出码契约（见 kg_cli.py docstring）
+# 退出码契约（见 gbkg/cli.py docstring）
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_USAGE = 2
@@ -32,7 +32,7 @@ def run_cli(*args: str, timeout: float = 30.0) -> subprocess.CompletedProcess[st
     env = dict(os.environ)
     env.setdefault("PYTHONIOENCODING", "utf-8")
     return subprocess.run(
-        [sys.executable, str(CLI), *args],
+        [sys.executable, *CLI, *args],
         cwd=str(ROOT),
         capture_output=True,
         text=True,

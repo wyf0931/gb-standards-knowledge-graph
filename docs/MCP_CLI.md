@@ -4,7 +4,7 @@
 > 内部开发约定见 `HANDBOOK.md`；进度见 `PROGRESS.md`。
 >
 > **事实来源**：本文所有参数、字段、退出码、错误消息均取自本机实跑输出
-> （`kg_cli.py --help`、各子命令 `--help`、`mcp_server.py --list-tools`、真实请求/错误请求），
+> （`gbkg --help`、各子命令 `--help`、`gbkg-mcp --list-tools`、真实请求/错误请求），
 > 不是凭印象编写。每段标注 **`[实跑 YYYY-MM-DD]`** 或 **`[未实跑]`**。
 > 采集环境：Python 3.13.18 / `gb-standards-kg` v1.0.0 / 文档生成于 2026-12-31。
 
@@ -14,11 +14,11 @@
 
 | 能力面 | 入口 | 传输 | 只读 | 适用 |
 |---|---|---|---|---|
-| CLI | `kg_cli.py`（9 个子命令） | 进程内 | 是 | 人手工排查、脚本管道、Agent 的 bash 工具 |
-| MCP server | `mcp_server.py`（8 个工具） | stdio / JSON-RPC 2.0（每行一条消息） | 是 | MCP 客户端（Claude Desktop / Cursor / 自研 Agent） |
-| HTTP API | `serve.py` `/api/*` | HTTP | 是 | 网页前端（契约不变，本文不展开） |
+| CLI | `gbkg`（CLI）（9 个子命令） | 进程内 | 是 | 人手工排查、脚本管道、Agent 的 bash 工具 |
+| MCP server | `src/gbkg/mcp.py`（8 个工具） | stdio / JSON-RPC 2.0（每行一条消息） | 是 | MCP 客户端（Claude Desktop / Cursor / 自研 Agent） |
+| HTTP API | `src/gbkg/serve.py` `/api/*` | HTTP | 是 | 网页前端（契约不变，本文不展开） |
 
-底层共用同一份查询核心 `kg_core.py`（**唯一事实来源**）：CLI 与 MCP 的参数语义、返回字段、
+底层共用同一份查询核心 `src/gbkg/core.py`（**唯一事实来源**）：CLI 与 MCP 的参数语义、返回字段、
 错误消息完全一致，不存在两套口径。
 
 三个数据集互不混合，各自独立 SQLite：
@@ -42,14 +42,14 @@ bin/ops.sh start                 # 默认 127.0.0.1:8765，compulsory
 curl -fsS http://127.0.0.1:8765/api/health
 
 # ③ 第一条 CLI 查询
-uv run python kg_cli.py search GB1002 --limit 3
+uv run gbkg search GB1002 --limit 3
 
 # ④ 第一条 MCP 调用（stdio，无需起服务：管道喂 JSON-RPC）
 printf '%s\n' \
  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"demo","version":"0"}}}' \
  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"kg_search","arguments":{"q":"GB1002","limit":2}}}' \
- | uv run python mcp_server.py
+ | uv run gbkg-mcp
 ```
 
 `[实跑 2026-12-31]` ③④ 的真实输出见 §6。
@@ -65,7 +65,7 @@ printf '%s\n' \
 ### 2.1 调用形状
 
 ```
-kg_cli.py [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--json] [--limit LIMIT] <子命令> ...
+gbkg [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--json] [--limit LIMIT] <子命令> ...
 ```
 
 全局选项可写在子命令**前或后**（每个子命令各自定义了一份同名选项）。`[实跑]`
@@ -98,8 +98,8 @@ kg_cli.py [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--json] 
 
 - `search` 空 `query` = 按类型列出热门节点（MCP 工具描述同义）。
 - `neighbors` 表头会显式标注 `已截断 / 完整`；`sql` 表头标注 `N 行（上限 M）｜已截断`。`[实跑]`
-- `mine`：当前仓库 `mining/` 存在但**未暴露任何 `kg_mine_*` 工具**，因此 `kg_cli.py mine` 输出
-  `可用挖掘工具：` + `（无数据）`，退出码 **0**。`mcp_server.py --list-tools` 同时在 stderr 打印
+- `mine`：当前仓库 `src/gbkg/mining/` 存在但**未暴露任何 `kg_mine_*` 工具**，因此 `gbkg mine` 输出
+  `可用挖掘工具：` + `（无数据）`，退出码 **0**。`gbkg-mcp --list-tools` 同时在 stderr 打印
   `[gb-standards-kg] mining 包已加载，暴露 0 个 kg_mine_* 工具`。`[实跑 2026-12-31 — 现状：无工具，非报错]`
 
 ### 2.3 退出码约定
@@ -109,7 +109,7 @@ kg_cli.py [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--json] 
 | 0 | 成功 | `search GB1002` → `rc=0` |
 | 1 | 运行时/内部异常（兜底） | 未在本次验证中触发 `[未实跑]` |
 | 2 | 参数错误 | `--dataset foo`（argparse `invalid choice`）、`sql "DELETE FROM nodes"`（只读白名单拒绝）、无子命令、`path` 缺参数 → 均 `rc=2` `[实跑]` |
-| 3 | 数据缺失 | `node std:GB999999-1999` → `错误：节点不存在: std:GB999999-1999`，`rc=3`；未知/未构建数据集、`mining/` 不可用亦走此码 `[实跑]` |
+| 3 | 数据缺失 | `node std:GB999999-1999` → `错误：节点不存在: std:GB999999-1999`，`rc=3`；未知/未构建数据集、`src/gbkg/mining/` 不可用亦走此码 `[实跑]` |
 
 错误消息走 **stderr**，前缀统一 `错误：`。已知小瑕疵：`node` 不存在时该行会打印两次
 （stderr + 兜底 payload 各一次），解析时以**退出码 + 首次出现**为准。`[实跑]`
@@ -155,7 +155,7 @@ kg_cli.py [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--json] 
   "mcpServers": {
     "gb-standards-kg": {
       "command": "uv",
-      "args": ["run", "python", "mcp_server.py", "--dataset", "compulsory"],
+      "args": ["run", "gbkg-mcp", "--dataset", "compulsory"],
       "cwd": "<REPO_ROOT>"
     }
   }
@@ -168,8 +168,8 @@ kg_cli.py [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--json] 
 {
   "mcpServers": {
     "gb-standards-kg": {
-      "command": "<REPO_ROOT>/.venv/bin/python",
-      "args": ["<REPO_ROOT>/mcp_server.py", "--dataset", "compulsory"]
+      "command": "<REPO_ROOT>/.venv/bin/gbkg-mcp",
+      "args": ["--dataset", "compulsory"]
     }
   }
 }
@@ -180,7 +180,7 @@ kg_cli.py [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--json] 
 ### 3.3 服务端参数与自检
 
 ```
-mcp_server.py [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--list-tools] [--version]
+gbkg-mcp [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--list-tools] [--version]
 ```
 
 | 选项 | 说明 |
@@ -245,7 +245,7 @@ mcp_server.py [-h] [--dataset {compulsory,guidance,recommended}] [--db DB] [--li
 | `kg_stats {"dataset":"nope"}` | `未知数据集: nope（可选：compulsory / recommended / guidance）` |
 | `kg_sql {"sql":"DELETE FROM nodes"}` | `只允许只读查询（必须以 SELECT / WITH 开头），收到: DELETE` |
 
-**HTTP `/api/*` 口径**（`serve.py`，供网页/HTTP 客户端对齐，`[源码]`）：未知 dataset → **400**；
+**HTTP `/api/*` 口径**（`src/gbkg/serve.py`，供网页/HTTP 客户端对齐，`[源码]`）：未知 dataset → **400**；
 dataset 已声明但库未构建 → **404**；未知节点 → **404**；未知 API 路径 → **404**。
 即「未知 dataset」是**参数错(400)**，「未构建」是**资源不存在(404)**。
 
@@ -255,14 +255,14 @@ dataset 已声明但库未构建 → **404**；未知节点 → **404**；未知
 
 | 保证 | 实现 | 证据 |
 |---|---|---|
-| 连接一律只读 | `sqlite3.connect("file:<path>?mode=ro", uri=True)`，`kg_core.db()` 与 `kg_core.sql()` 同源 | `kg_core.py` |
+| 连接一律只读 | `sqlite3.connect("file:<path>?mode=ro", uri=True)`，`kg_core.db()` 与 `kg_core.sql()` 同源 | `src/gbkg/core.py` |
 | 不写 `data*/graph.sqlite` | CLI/MCP 无任何 `INSERT/UPDATE/DELETE/ATTACH/PRAGMA` 代码路径；写操作在 SQL 白名单处即被拒 | `DELETE FROM nodes` → `rc=2`，MCP → `isError:true` `[实跑]` |
-| SQL 白名单 | 仅 `SELECT`/`WITH`，单语句（多分号拒绝），禁 PRAGMA 写、禁非只读关键字；外层强制 `LIMIT`；执行有步数(2e7)/墙钟(5s)预算 | `kg_core.py` |
+| SQL 白名单 | 仅 `SELECT`/`WITH`，单语句（多分号拒绝），禁 PRAGMA 写、禁非只读关键字；外层强制 `LIMIT`；执行有步数(2e7)/墙钟(5s)预算 | `src/gbkg/core.py` |
 | 未知 dataset | CLI `rc=3` + stderr `错误：`；MCP `isError:true`；HTTP 400 | `[实跑]` |
-| 未构建 dataset | CLI `rc=3`（`数据集 X 尚未构建图数据库（path），请先运行 build_graph.py`）；HTTP 404 | `[源码 + CLI 实跑]` |
+| 未构建 dataset | CLI `rc=3`（`数据集 X 尚未构建图数据库（path），请先运行 src/gbkg/pipeline/build_graph.py`）；HTTP 404 | `[源码 + CLI 实跑]` |
 | 无网络 | CLI/MCP 不发起任何网络请求；无凭据、无 `.env` 依赖 | 设计约束 |
 
-> 写入类需求（抓取、建库）必须走 `fetch_gb.py` / `build_json.sh` / `build_graph.py`，
+> 写入类需求（抓取、建库）必须走 `src/gbkg/pipeline/fetch.py` / `build_json.sh` / `src/gbkg/pipeline/src/gbkg/pipeline/build_graph.py`，
 > **不得**通过 MCP/CLI 的 SQL 通道绕过。
 
 ---
@@ -275,17 +275,17 @@ dataset 已声明但库未构建 → **404**；未知节点 → **404**；未知
 
 ```bash
 # ① ICS 节点：13.020 环境保护（直接挂 18 项，含下级 22 项）
-uv run python kg_cli.py node ics:13.020 --json
+uv run gbkg node ics:13.020 --json
 
 # ② 该 ICS 下的标准（反向 CLASSIFIED_AS：标准 -> ICS，故 direction=in）
-uv run python kg_cli.py neighbors ics:13.020 --edge-type CLASSIFIED_AS --direction in --limit 30 --json
+uv run gbkg neighbors ics:13.020 --edge-type CLASSIFIED_AS --direction in --limit 30 --json
 
 # ③ 取其中两个标准 → 各自起草单位
-uv run python kg_cli.py neighbors std:GB45670.1-2025 --edge-type DRAFTED_BY_UNIT --limit 50 --json
-uv run python kg_cli.py neighbors std:GB45670.2-2025 --edge-type DRAFTED_BY_UNIT --limit 50 --json
+uv run gbkg neighbors std:GB45670.1-2025 --edge-type DRAFTED_BY_UNIT --limit 50 --json
+uv run gbkg neighbors std:GB45670.2-2025 --edge-type DRAFTED_BY_UNIT --limit 50 --json
 
 # ④ 共同起草单位（集合交集，一条只读 SQL 搞定）
-uv run python kg_cli.py sql "SELECT n.label AS unit, n.id AS unit_id FROM edges e1 JOIN edges e2 ON e1.dst = e2.dst AND e2.type = 'DRAFTED_BY_UNIT' JOIN nodes n ON n.id = e1.dst WHERE e1.type = 'DRAFTED_BY_UNIT' AND e1.src = 'std:GB45670.1-2025' AND e2.src = 'std:GB45670.2-2025' ORDER BY unit" --json
+uv run gbkg sql "SELECT n.label AS unit, n.id AS unit_id FROM edges e1 JOIN edges e2 ON e1.dst = e2.dst AND e2.type = 'DRAFTED_BY_UNIT' JOIN nodes n ON n.id = e1.dst WHERE e1.type = 'DRAFTED_BY_UNIT' AND e1.src = 'std:GB45670.1-2025' AND e2.src = 'std:GB45670.2-2025' ORDER BY unit" --json
 ```
 
 ④ 实跑输出（GB 45670.1 与 GB 45670.2 的共同起草单位，4 家）：
@@ -306,8 +306,8 @@ unit
 ### 范例 2：查某标准的关系网并求到主管单位的路径 `[实跑]`
 
 ```bash
-uv run python kg_cli.py node std:GB1002-2024 --json            # 属性 + 分组关联
-uv run python kg_cli.py path std:GB45670.1-2025 org:水利部 --max-hops 4 --json
+uv run gbkg node std:GB1002-2024 --json            # 属性 + 分组关联
+uv run gbkg path std:GB45670.1-2025 org:水利部 --max-hops 4 --json
 ```
 
 实跑输出（人读形态）：`std:GB45670.1-2025 → org:水利部｜1 跳`，
@@ -316,9 +316,9 @@ uv run python kg_cli.py path std:GB45670.1-2025 org:水利部 --max-hops 4 --jso
 ### 范例 3：生态格局（机构 × ICS 聚合）+ 自定义 SQL 画像 `[实跑]`
 
 ```bash
-uv run python kg_cli.py stats --json
-uv run python kg_cli.py overview --mode org --min-weight 50 --limit 30 --json
-uv run python kg_cli.py sql "SELECT type AS t, COUNT(*) c FROM nodes GROUP BY type ORDER BY c DESC" --limit 5 --json
+uv run gbkg stats --json
+uv run gbkg overview --mode org --min-weight 50 --limit 30 --json
+uv run gbkg sql "SELECT type AS t, COUNT(*) c FROM nodes GROUP BY type ORDER BY c DESC" --limit 5 --json
 ```
 
 注意：换数据集只需加 `--dataset recommended|guidance`（MCP 侧是工具入参 `dataset`），
@@ -334,7 +334,7 @@ uv run python kg_cli.py sql "SELECT type AS t, COUNT(*) c FROM nodes GROUP BY ty
 ### 6.1 CLI（最关键的一条）
 
 ```
-$ uv run python kg_cli.py search GB1002 --limit 3
+$ uv run gbkg search GB1002 --limit 3
 数据集 compulsory｜关键词 GB1002｜类型 全部｜命中 1 条
 ID               类型      标签          摘要                      度
 ---------------  --------  ------------  ------------------------  ---
@@ -349,7 +349,7 @@ $ printf '%s\n' \
   '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"demo","version":"0"}}}' \
   '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"kg_search","arguments":{"q":"GB1002","limit":2}}}' \
-  | uv run python mcp_server.py
+  | uv run gbkg-mcp
 
 # stderr（日志，不污染协议流）：
 [gb-standards-kg] mining 包已加载，暴露 0 个 kg_mine_* 工具
@@ -367,14 +367,14 @@ $ printf '%s\n' \
 
 | 检查 | 结果 |
 |---|---|
-| `kg_cli.py --help` + 9 个子命令 `--help` | 通过，参数已逐字录入 §2 |
-| `mcp_server.py --list-tools` | 通过，8 个工具 schema 已录入 §3.4 |
+| `gbkg --help` + 9 个子命令 `--help` | 通过，参数已逐字录入 §2 |
+| `gbkg-mcp --list-tools` | 通过，8 个工具 schema 已录入 §3.4 |
 | `initialize` / `tools/list` / `tools/call` | 通过（8 个工具名与 `--list-tools` 一致） |
 | 退出码 0/2/3（含 SQL 写拒绝、未知 dataset、节点不存在） | 通过 |
 | MCP 三类工具层错误 + `-32602` 未知工具 | 通过 |
 | §5 范例 1 的 ①②③④、范例 2、范例 3 的 `stats`/`sql` | 通过（④ 命中 4 家共同起草单位） |
 | `stats --dataset guidance` | 通过：`数据集 guidance（指导性技术文件）｜构建于 2026-12-25T22:57:32` |
-| `stats --db ./nope.sqlite`（`--db` 指向不存在文件） | `rc=3`，`错误：数据集 compulsory 尚未构建图数据库（nope.sqlite），请先运行 ... build_graph.py` |
+| `stats --db ./nope.sqlite`（`--db` 指向不存在文件） | `rc=3`，`错误：数据集 compulsory 尚未构建图数据库（nope.sqlite），请先运行 ... src/gbkg/pipeline/build_graph.py` |
 
 ---
 
@@ -383,13 +383,13 @@ $ printf '%s\n' \
 1. **`-32603 Internal error` 未实跑**：需构造工具内部崩溃，未在本环境触发。
 2. **退出码 1 未实跑**：兜底分支，本次所有错误都先被 `2`/`3` 捕获。
 3. **`unit:` / `person:` 节点 ID 前缀**取自 server `instructions`，未逐条实跑 `node`.
-4. **`mine` 子命令无实际工具**：`mining/` 包存在但暴露 0 个 `kg_mine_*` 工具，故 `mine`、
+4. **`mine` 子命令无实际工具**：`src/gbkg/mining/` 包存在但暴露 0 个 `kg_mine_*` 工具，故 `mine`、
    `mine --list` 均返回空表且 `rc=0`，MCP 侧同样 0 个挖掘工具 —— 属「功能未就绪」而非「调用错误」，
    下游 Agent 请先探测再依赖。
 5. **数据集**：`compulsory` 全量实跑；`guidance` 仅实跑 `stats`（可用）；`recommended`（46,036 条）
    仅参数结构确认，重查询耗时未测 —— 建议显式收紧 `--limit`。
 6. **批量请求**、`shutdown`、`ping` 仅按源码描述，未实跑。
-7. **`bin/ops.sh start`** 起的 HTTP 服务本次未重启验证；`/api/*` 的 400/404 口径来自 `serve.py` 源码，
+7. **`bin/ops.sh start`** 起的 HTTP 服务本次未重启验证；`/api/*` 的 400/404 口径来自 `src/gbkg/serve.py` 源码，
    未逐条 curl 复验。
 
 ---

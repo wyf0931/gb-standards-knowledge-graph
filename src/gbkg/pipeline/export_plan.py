@@ -8,7 +8,7 @@
 - docs/datasets/plan-qa.md       人读核验报告
 
 用法：
-    .venv/bin/python export_plan.py
+    uv run gbkg-export-plan
 """
 
 from __future__ import annotations
@@ -17,14 +17,14 @@ import csv
 import json
 from collections import Counter
 from datetime import UTC, datetime
-from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data" / "plan"
+from gbkg.paths import DOCS_DIR, PROJECT_ROOT
+
+DATA_DIR = PROJECT_ROOT / "data" / "plan"
 SRC = DATA_DIR / "gb_plan_all.json"
 CSV_OUT = DATA_DIR / "gb_plan_all.csv"
 MANIFEST = DATA_DIR / "manifest.json"
-QA_MD = BASE_DIR / "docs" / "datasets" / "plan-qa.md"
+QA_MD = DOCS_DIR / "datasets" / "plan-qa.md"
 
 # 列表接口（同一 URL，pageNumber 由抓取器逐页填充；CSV 里记录列表入口 URL）
 SOURCE_BASE = (
@@ -82,7 +82,10 @@ COLUMNS: list[tuple[str, str]] = [
 def main() -> int:
     if not SRC.exists():
         raise SystemExit(f"缺少 {SRC}，请先运行 ./bin/build_json.sh --dataset plan")
-    rows = json.loads(SRC.read_text(encoding="utf-8"))
+    try:
+        rows = json.loads(SRC.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"读取 {SRC} 失败：{exc}") from exc
     collected_at = datetime.now(UTC).isoformat(timespec="seconds")
 
     n = len(rows)

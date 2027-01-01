@@ -10,9 +10,9 @@
 网页顶部可切换数据集。
 
 用法:
-    .venv/bin/python serve.py            # 默认 http://127.0.0.1:8765（compulsory）
-    .venv/bin/python serve.py --dataset recommended
-    .venv/bin/python serve.py --port 9000 --open
+    uv run gbkg-serve            # 默认 http://127.0.0.1:8765（compulsory）
+    uv run gbkg-serve --dataset recommended
+    uv run gbkg-serve --port 9000 --open
 """
 
 from __future__ import annotations
@@ -29,10 +29,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-# 查询实现统一收敛到 kg_core.py（HTTP / CLI / MCP 三套入口共用同一套口径）；
+# 查询实现统一收敛到 core.py（HTTP / CLI / MCP 三套入口共用同一套口径）；
 # 本文件只保留 HTTP 层，并重新导出原有的模块级名字以保持对外兼容。
-import kg_core
-from kg_core import (
+from . import core
+from .core import (
     BRIEF_PROP_KEYS,
     DATASETS,
     EDGE_TYPE_LABELS,
@@ -46,6 +46,7 @@ from kg_core import (
     search_items,
     sort_incident_entries,
 )
+from .paths import WEB_DIR
 
 __all__ = [
     "BRIEF_PROP_KEYS",
@@ -73,41 +74,39 @@ __all__ = [
     "sort_incident_entries",
 ]
 
-BASE_DIR = Path(__file__).resolve().parent
-WEB_DIR = BASE_DIR / "web"
-DEFAULT_DATASET = kg_core.DEFAULT_DATASET
+DEFAULT_DATASET = core.DEFAULT_DATASET
 
 
 def db(dataset: str | None = None):
-    """只读连接（转发 kg_core.db）。"""
-    return kg_core.db(dataset or DEFAULT_DATASET)
+    """只读连接（转发 core.db）。"""
+    return core.db(dataset or DEFAULT_DATASET)
 
 
 def dataset_available(name: str) -> bool:
-    return kg_core.dataset_available(name)
+    return core.dataset_available(name)
 
 
 def api_datasets() -> dict:
     """列出所有数据集及其构建情况，供网页顶部切换器使用。"""
-    return kg_core.api_datasets(DEFAULT_DATASET)
+    return core.api_datasets(DEFAULT_DATASET)
 
 
 def api_stats(dataset: str = DEFAULT_DATASET) -> dict:
-    return kg_core.api_stats(dataset)
+    return core.api_stats(dataset)
 
 
 def api_node(node_id: str, dataset: str = DEFAULT_DATASET) -> dict | None:
-    return kg_core.api_node(node_id, dataset)
+    return core.api_node(node_id, dataset)
 
 
 def api_expand(node_id: str, limit: int, dataset: str = DEFAULT_DATASET) -> dict | None:
-    return kg_core.api_expand(node_id, limit, dataset)
+    return core.api_expand(node_id, limit, dataset)
 
 
 def api_overview(
     mode: str, min_weight: int, limit: int, dataset: str = DEFAULT_DATASET
 ) -> dict:
-    return kg_core.api_overview(mode, min_weight, limit, dataset)
+    return core.api_overview(mode, min_weight, limit, dataset)
 
 
 def json_response(handler: BaseHTTPRequestHandler, data: Any, status: int = 200) -> None:
@@ -171,7 +170,7 @@ class GraphHandler(BaseHTTPRequestHandler):
                 self,
                 404,
                 f"数据集 {name} 尚未构建图数据库，请先运行 "
-                f".venv/bin/python build_graph.py --dataset {name}",
+                f"uv run gbkg-graph --dataset {name}",
             )
             return None
         return name
@@ -313,7 +312,7 @@ def main() -> int:
     available = [name for name in DATASETS if dataset_available(name)]
     if not available:
         print(
-            "错误：找不到任何图数据库，请先运行 .venv/bin/python build_graph.py "
+            "错误：找不到任何图数据库，请先运行 uv run gbkg-graph "
             "（或 --dataset all）",
             file=sys.stderr,
         )
@@ -321,7 +320,7 @@ def main() -> int:
     if not dataset_available(DEFAULT_DATASET):
         print(
             f"警告：数据集 {DEFAULT_DATASET} 的图数据库不存在，已回退到 {available[0]}；"
-            f"构建命令：.venv/bin/python build_graph.py --dataset {DEFAULT_DATASET}",
+            f"构建命令：uv run gbkg-graph --dataset {DEFAULT_DATASET}",
             file=sys.stderr,
         )
         DEFAULT_DATASET = available[0]

@@ -50,3 +50,54 @@ scripts/{probe_caps.py, verify_plan.py}                   # 一次性/独立复�
 1. 需要发布为可安装包（`pip install` / 被其他项目 import）；
 2. 模块数量 > 10 个或出现循环依赖；
 3. 需要第二套可执行入口（如 Web 之外的长期守护进程）。
+
+---
+
+## ADR-002 迁入 `src/` 包结构（2027-01-01）
+
+### 背景
+
+ADR-001 之后仓库根目录仍是「脚本集合」：`fetch_gb.py` / `build_graph.py` / `serve.py` /
+`kg_cli.py` / `mcp_server.py` / `kg_core.py` / `mining/` 平铺，导入靠 `sys.path` 注入，
+`pyproject.toml` 明示 `package = false`。项目尚未对外发布服务、无外部用户依赖这些路径，
+此时迁入标准包结构成本最低。
+
+### 决策
+
+采用 **src 布局 + 可编辑安装 + 控制台脚本**：
+
+```
+src/gbkg/
+  paths.py            项目根与产物目录解析（GBKG_ROOT 可覆盖）
+  core.py             只读查询核心（SSOT）
+  serve.py / cli.py / mcp.py
+  pipeline/{fetch,build_graph,export_plan}.py
+  mining/{queries,report}.py
+```
+
+- `pyproject.toml` 增加 `[build-system] hatchling`、`[tool.uv] package = true`、
+  `[project.scripts]`：`gbkg` / `gbkg-serve` / `gbkg-mcp` / `gbkg-fetch` / `gbkg-graph` /
+  `gbkg-export-plan` / `gbkg-report`。
+- 产物目录（`data/` `logs/` `analysis/` `docs/` `web/`）**位置不变**，由 `gbkg.paths` 统一解析，
+  存量数据与脚本不受影响。
+- `web/` 保持仓库根（前端静态资源，无构建链）；`bin/`、`scripts/`、`tests/` 保持仓库根。
+
+### 备选与否决
+
+| 备选 | 否决理由 |
+|---|---|
+| 保持根目录脚本 + 仅加 `PYTHONPATH=src` | 需要每个入口手工设环境变量，`gbkg-*` 控制台脚本不可用，等于没解决 |
+| 单个 `gbkg` 命令承载全部子命令（含 serve/fetch） | 查询 CLI 已有 9 个子命令，再塞运维/数据侧子命令会让 `--help` 与退出码契约膨胀；控制台脚本更清晰 |
+| 把 `web/` 也打进包 | 无构建链、需直接改文件，放包内反而增加定位成本；静态资源留在仓库根更直观 |
+
+### 影响面
+
+- 入口调用方式变化（`uv run gbkg-serve` 等）；`bin/ops.sh` 改为 `python -m gbkg.serve`。
+- `tests/` 改为 `python -m gbkg.cli` / `-m gbkg.mcp` 子进程调用 + `from gbkg import core`。
+- `docs/qa/QA_REPORT*.md` 为历史留档，保留当时的命令原文不改。
+- 数据路径解析：`GBKG_ROOT` 环境变量 > 源码树（`parents[2]`）> 当前工作目录。
+
+### 演进触发器
+
+1. 需要对外分发（wheel / Docker）时，把 `web/` 一并打进包并在 `paths.py` 用 `importlib.resources` 解析；
+2. 需要多入口子命令聚合（如 `gbkg ops start`）时，再引入 `gbkg/__main__.py` 分派。

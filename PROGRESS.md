@@ -35,9 +35,9 @@
 | **UI 组件风格 v2 · QA 独立复核（三轮）** | ✅ PASS | **第 1 轮** `docs/qa/QA_REPORT_v2.md`：**PASS-with-Minor**（0 Blocker / 0 Major / 3 Minor）；**第 2 轮** `docs/qa/QA_REPORT_v2_round2.md`：**PASS**（3 Minor 全部 **CLOSED**；新观察 O1/O2/O3 非阻塞）；**第 3 轮**（O1 回归 smoke）`docs/qa/QA_REPORT_v2_round2.md §9`：**PASS**，**O1 CLOSED**（逗号选择器多行/三片段变体均 exit 1 + `FAIL kind="N1"`）；残余仅 O2 已知边界（N1 不扫 `web/style.css`，代码评审兜底） |
 | **UI 组件风格 v2 · 门禁实测（QA 独立实跑）** | ✅ PASS | `tests/contrast_audit.py --json` **exit 0**：A 文本 **94/0**、B 非文本下界 **26/0**、C 上限 **20/0**、D ΔL\* **14/0**、E/F/G 全 PASS（F-1 令牌格式 PASS、F-2 字面色值 0、E forced-colors 块 PASS、G N1 越界 0 / N8 全为 0）；最紧余量：C `--line-decor`（dark `#263146` / `--bg #0b1220`）**1.44:1**（阈值 ≤1.5，余 **0.06**）、A **4.70:1**（余 0.20）、B **3.28:1**（余 0.28）、D ΔL\* **3.2**（余 0.20）；`unittest` **Ran 62 tests, OK**；`node tests/uiux_runtime_check.mjs` **exit 0 / `ok:true`**；`web/ui.css`+`style.css` 字面色值 **0 命中**、旧令牌/旧类名（`--border*`/`--surface-3`/`--shadow-topbar`/`--btn-bd`/`ui-elev`/`stat-pill`）残留 **0 命中**；QA 独立 computed-style 探针 **42/42 PASS**（第 1 轮）。证据：`logs/qa/contrast-v2.json`、`logs/qa/qa-v2/`、`logs/qa/qa-v2-fix/`、`logs/qa/qa-v2-round2/`、`logs/qa/qa-v2-fix2/`、`logs/qa/qa-v2-round3/` |
 | 独立核验（QA） | ✅ PASS（smoke） | `docs/qa/QA_REPORT.md`：Verdict **PASS**，3 条指定命令 exit 0；追补核验（节点字号）亦 **PASS**；Blocker/Major = 0 |
-| 挖掘口径修复 | ✅ 已完成 | `mining/queries.py` 新增 `STATE_CURRENT` 过滤（`oldest` 只取 `state=现行`）；`mining/report.py` §发现2 补口径脚注；`docs/BUSINESS_INSIGHTS.md` 已重生成（17:54:55）并与源库 COUNT 对账一致 |
-| 对外能力面（CLI + MCP） | ✅ 已交付 | `kg_core.py` / `kg_cli.py`（9 子命令）/ `mcp_server.py`（8 工具，stdio JSON-RPC 2.0）＋ `docs/MCP_CLI.md`（实跑标注） |
-| 自动化分析管线 | ✅ 已交付 | `mining/queries.py` + `mining/report.py`；产物 `analysis/{all,compulsory,guidance,recommended}.json` + `docs/BUSINESS_INSIGHTS.md` |
+| 挖掘口径修复 | ✅ 已完成 | `src/gbkg/src/gbkg/mining/queries.py` 新增 `STATE_CURRENT` 过滤（`oldest` 只取 `state=现行`）；`src/gbkg/src/gbkg/mining/report.py` §发现2 补口径脚注；`docs/BUSINESS_INSIGHTS.md` 已重生成（17:54:55）并与源库 COUNT 对账一致 |
+| 对外能力面（CLI + MCP） | ✅ 已交付 | `src/gbkg/core.py` / `gbkg`（CLI）（9 子命令）/ `src/gbkg/mcp.py`（8 工具，stdio JSON-RPC 2.0）＋ `docs/MCP_CLI.md`（实跑标注） |
+| 自动化分析管线 | ✅ 已交付 | `src/gbkg/src/gbkg/mining/queries.py` + `src/gbkg/src/gbkg/mining/report.py`；产物 `analysis/{all,compulsory,guidance,recommended}.json` + `docs/BUSINESS_INSIGHTS.md` |
 | 性能基线 | ⛔ 未测 | 首屏/展开/拖拽耗时与 37 万节点数据集未测；`FOLLOW_MAX_FOLLOWERS=8000` 上限分支未触发 |
 
 ### Epic / Story 状态总览
@@ -61,11 +61,11 @@
 | US-2.1 拖拽一阶邻居跟随 | ✅ | 5 组坐标断言误差 0（`docs/audit/uiux4-runtime_check.json`） |
 | US-2.2 跟随范围可配置 | ✅ | 一阶 / 全部可见 / 关闭三档均坐标断言 PASS |
 | US-2.3 附属属性跟随 | ✅ | 选中态排除逻辑双向验证（`draggingClassLeft:0`）；标签随节点渲染 |
-| US-3.1 只读查询核心 | ✅ | `kg_core.py` + `tests/test_kg_core.py`（62 条中） |
-| US-3.2 CLI | ✅ | `kg_cli.py` 9 子命令，`docs/MCP_CLI.md` §6 实跑输出 |
-| US-3.3 MCP Server | ✅ | `mcp_server.py` 8 工具；`tests/test_mcp_server.py` 含 `test_readonly_db_not_mutated` |
+| US-3.1 只读查询核心 | ✅ | `src/gbkg/core.py` + `tests/test_src/gbkg/core.py`（62 条中） |
+| US-3.2 CLI | ✅ | `gbkg`（CLI） 9 子命令，`docs/MCP_CLI.md` §6 实跑输出 |
+| US-3.3 MCP Server | ✅ | `src/gbkg/mcp.py` 8 工具；`tests/test_mcp_server.py` 含 `test_readonly_db_not_mutated` |
 | US-3.4 对外文档 | ✅ | `docs/MCP_CLI.md`（每段标注 `[实跑 2026-12-31]`） |
-| US-4.1 可复跑分析管线 | ✅ | `mining/queries.py`、`mining/report.py`；`analysis/*.json` |
+| US-4.1 可复跑分析管线 | ✅ | `src/gbkg/src/gbkg/mining/queries.py`、`src/gbkg/src/gbkg/mining/report.py`；`analysis/*.json` |
 | US-4.2 商业价值洞察报告 | ✅ | `docs/BUSINESS_INSIGHTS.md`（17:54:55 重生成，含口径脚注与置信度） |
 | US-4.3 洞察→机会映射 | ✅ | 同报告 §4 商业价值机会矩阵（O1–O6，含优先级与置信度） |
 
@@ -98,9 +98,9 @@
 - [x] UI 打磨（续作轮）：`hintDockOverlap true→false`；390px 画布 `144→390px`；边标签 `8px→12px` + 默认 `text-opacity:0`；节点标签 `9px→12px`（`--node-label-fs`）；light `--bg` 加深至 `#e6ecf5`。
 - [x] `tests/contrast_audit.py`：文本 66/66、非文本 16/16 PASS（0 FAIL）。
 - [x] `docs/qa/QA_REPORT.md`：smoke PASS + 追补（节点字号）PASS；Blocker/Major = 0；62 条单测全绿。
-- [x] `kg_core.py` / `kg_cli.py` / `mcp_server.py` + `tests/test_kg_core.py` / `test_kg_cli.py` / `test_mcp_server.py`。
+- [x] `src/gbkg/core.py` / `gbkg`（CLI） / `src/gbkg/mcp.py` + `tests/test_src/gbkg/core.py` / `test_kg_cli.py` / `test_mcp_server.py`。
 - [x] `docs/MCP_CLI.md`：CLI 9 子命令 + MCP 8 工具对外契约（实跑标注）。
-- [x] `mining/queries.py`（含 `STATE_CURRENT` 过滤）+ `mining/report.py`（§发现2 口径脚注）。
+- [x] `src/gbkg/src/gbkg/mining/queries.py`（含 `STATE_CURRENT` 过滤）+ `src/gbkg/src/gbkg/mining/report.py`（§发现2 口径脚注）。
 - [x] `docs/BUSINESS_INSIGHTS.md` 重生成并与源库 COUNT 对账一致；`analysis/*.json`。
 - [x] **UI 组件风格 v2**：研究 `docs/research/2026-ui-component-philosophy.md`、规范 `docs/DESIGN.md`、实现（`web/tokens.css` / `ui.css` / `style.css` / `index.html` / `app.js` / `tests/contrast_audit.py`）、提案页 `docs/audit/style-tile-v2.html`、截图 `docs/audit/uiux7|uiux8/`；QA 三轮 PASS（`docs/qa/QA_REPORT_v2.md`、`docs/qa/QA_REPORT_v2_round2.md` §9）。
 
@@ -132,8 +132,8 @@
 - [ ] recommended / guidance 数据集上的运行时截图与切换回归（所有运行时证据均在 compulsory / 8765 共享实例）。
 - [ ] 首屏 / 展开 / 拖拽性能基线（所有 `[Hypothesis / 待校准]` 阈值未校准）。
 - [ ] 对比度脚本的「装饰/信息」项为脚本信息项、不计门禁（v1 口径 8 条，1.05–1.46:1；**v2 口径 6 条信息项**，QA 第 2/3 轮一致）；若未来纳入门禁需先定义口径。
-- [x] `kg_core.py`、`data/raw/iso/iso_deliverables_metadata.csv|jsonl` 归属 — `kg_core.py` 已确认为 CLI/MCP 共享只读查询核心；`data/raw/iso/iso_deliverables_metadata.*` 仍未纳入任何 Story（非本项目交付物）。
-- [x] `serve.py` 只读模式 / 数据集校验 — 已由 `tests/test_kg_core.py`、`test_mcp_server.py` 覆盖只读不变量。
+- [x] `src/gbkg/core.py`、`data/raw/iso/iso_deliverables_metadata.csv|jsonl` 归属 — `src/gbkg/core.py` 已确认为 CLI/MCP 共享只读查询核心；`data/raw/iso/iso_deliverables_metadata.*` 仍未纳入任何 Story（非本项目交付物）。
+- [x] `src/gbkg/serve.py` 只读模式 / 数据集校验 — 已由 `tests/test_src/gbkg/core.py`、`test_mcp_server.py` 覆盖只读不变量。
 
 ### 5.1 UI 组件风格 v2 未验证清单（2027-01-01，QA 三轮一致口径，未扩面）
 

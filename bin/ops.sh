@@ -165,7 +165,7 @@ listener_pid() {
   lsof -ti "tcp:$port" -sTCP:LISTEN 2>/dev/null | head -n 1 || true
 }
 
-# 该 PID 是否确实是本项目的 serve.py 进程（按工作目录判定）
+# 该 PID 是否确实是本项目的 gbkg.serve 进程（按工作目录判定）
 is_our_server() {
   local pid="$1"
   [ -n "$pid" ] || return 1
@@ -225,7 +225,7 @@ cmd_start() {
   local args=(--host "$host" --port "$port" --dataset "$dataset")
   [ "$open_flag" = "1" ] && args+=(--open)
 
-  nohup "${PY_CMD[@]}" "$ROOT/serve.py" "${args[@]}" >> "$LOG_FILE" 2>&1 &
+  nohup "${PY_CMD[@]}" -m gbkg.serve "${args[@]}" >> "$LOG_FILE" 2>&1 &
   local new_pid=$!
   echo "$new_pid" > "$PID_FILE"
 
@@ -258,7 +258,7 @@ cmd_stop() {
   local lpid; lpid="$(listener_pid)"
 
   if [ -n "$lpid" ] && ! is_our_server "$lpid"; then
-    die "端口 $port 上的进程（PID $lpid）不是本项目的 serve.py，拒绝停止"
+    die "端口 $port 上的进程（PID $lpid）不是本项目的 gbkg.serve，拒绝停止"
   fi
 
   local targets=()

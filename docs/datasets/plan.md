@@ -86,13 +86,13 @@ CSV 列（中文表头，按顺序）：计划编号、计划编号(备)、对�
 ```bash
 # 1. 抓取（需直连，代理会打断 TLS；平台限频，实测 2 并发 + 1.2s 间隔全程 0 次 403）
 env -u http_proxy -u https_proxy -u all_proxy \
-  .venv/bin/python fetch_gb.py --dataset plan --page-size 100 --workers 2 --min-interval 1.2 --jitter 0.3
+  .venv/bin/gbkg-fetch --dataset plan --page-size 100 --workers 2 --min-interval 1.2 --jitter 0.3
 
 # 2. 合并去重 -> data/plan/gb_plan_all.json
 ./bin/build_json.sh --dataset plan
 
 # 3. 导出 CSV + manifest + 核验报告
-.venv/bin/python export_plan.py
+.venv/bin/gbkg-export-plan
 
 # 4. 独立复核（线上抽样 10 页逐条比对 + CSV 行数/BOM）
 env -u http_proxy -u https_proxy -u all_proxy .venv/bin/python scripts/verify_plan.py

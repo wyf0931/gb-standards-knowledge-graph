@@ -277,10 +277,10 @@ LIMIT ?;
 ## 7. 本案例可复用文件骨架
 
 ```
-fetch_gb.py        # 采集：分页 JSONL、并发限速、重试、断点续跑、失败日志
+src/gbkg/pipeline/fetch.py        # 采集：分页 JSONL、并发限速、重试、断点续跑、失败日志
 build_json.sh      # jq 合并去重为全量 JSON
-build_graph.py     # 清洗 + 实体消歧 + SQLite 属性图 + 质量统计
-serve.py           # stdlib HTTP API + 静态文件服务
+src/gbkg/pipeline/build_graph.py     # 清洗 + 实体消歧 + SQLite 属性图 + 质量统计
+src/gbkg/serve.py           # stdlib HTTP API + 静态文件服务
 web/
   index.html       # 三栏布局：探索/过滤 | 画布 | 详情
   style.css        # 深色主题、面板、chip、tooltip
@@ -341,8 +341,8 @@ docs/
 - 初始位置预设（黄金角螺旋/圆环）避免所有节点在 (0,0) 导致 Cytoscape 边告警；`cose` 布局 `randomize:false` 保留心理地图。
 
 【交付物】
-1. `build_graph.py`：清洗+建库+质量统计+校验；
-2. `serve.py`：API + 静态文件服务（防路径穿越）；
+1. `src/gbkg/pipeline/src/gbkg/pipeline/build_graph.py`：清洗+建库+质量统计+校验；
+2. `src/gbkg/serve.py`：API + 静态文件服务（防路径穿越）；
 3. `web/index.html`、`web/style.css`、`web/app.js`、本地 `cytoscape.min.js`；
 4. `README.md` + 本实践笔记式文档（图模型、字段清洗策略、数据缺口、SQL/API 说明、启动命令）；
 5. 实际运行构建与页面验证（浏览器点击测试、控制台无 error），并汇报节点/边数量、清洗异常与取舍。

@@ -22,10 +22,10 @@
   ICS_CHILD_OF        ICS 子级 -> ICS 父级
 
 用法:
-    .venv/bin/python build_graph.py
-    .venv/bin/python build_graph.py --dataset recommended
-    .venv/bin/python build_graph.py --dataset guidance
-    .venv/bin/python build_graph.py --dataset all
+    uv run gbkg-graph
+    uv run gbkg-graph --dataset recommended
+    uv run gbkg-graph --dataset guidance
+    uv run gbkg-graph --dataset all
 """
 
 from __future__ import annotations
@@ -39,24 +39,24 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parent
+from gbkg.paths import PROJECT_ROOT
 
 # 数据集 -> (源 JSON, 输出 SQLite, 展示名)，每个数据集完全独立
 DATASETS: dict[str, dict] = {
     "compulsory": {
         "label": "强制性",
-        "source": BASE_DIR / "data" / "compulsory" / "gb_compulsory_current_all.json",
-        "db": BASE_DIR / "data" / "compulsory" / "graph.sqlite",
+        "source": PROJECT_ROOT / "data" / "compulsory" / "gb_compulsory_current_all.json",
+        "db": PROJECT_ROOT / "data" / "compulsory" / "graph.sqlite",
     },
     "recommended": {
         "label": "推荐性",
-        "source": BASE_DIR / "data" / "recommended" / "gb_recommended_current_all.json",
-        "db": BASE_DIR / "data" / "recommended" / "graph.sqlite",
+        "source": PROJECT_ROOT / "data" / "recommended" / "gb_recommended_current_all.json",
+        "db": PROJECT_ROOT / "data" / "recommended" / "graph.sqlite",
     },
     "guidance": {
         "label": "指导性技术文件",
-        "source": BASE_DIR / "data" / "guidance" / "gb_guidance_current_all.json",
-        "db": BASE_DIR / "data" / "guidance" / "graph.sqlite",
+        "source": PROJECT_ROOT / "data" / "guidance" / "gb_guidance_current_all.json",
+        "db": PROJECT_ROOT / "data" / "guidance" / "graph.sqlite",
     },
 }
 
@@ -225,7 +225,7 @@ def build_graph() -> int:
     if not SOURCE_JSON.exists():
         print(
             f"错误：找不到源数据 {SOURCE_JSON}，请先运行 "
-            f"fetch_gb.py --dataset {CURRENT_DATASET} 并生成全量 JSON",
+            f"gbkg-fetch --dataset {CURRENT_DATASET} 并生成全量 JSON",
             file=sys.stderr,
         )
         return 1
@@ -579,7 +579,7 @@ def build_graph() -> int:
             "built_at": datetime.now().isoformat(timespec="seconds"),
             "dataset": CURRENT_DATASET,
             "label": ds["label"],
-            "source_file": str(SOURCE_JSON.relative_to(BASE_DIR)),
+            "source_file": str(SOURCE_JSON.relative_to(PROJECT_ROOT)),
             "schema_version": 1,
             "node_types": list(NODE_TYPES),
             "edge_types": list(EDGE_TYPES),

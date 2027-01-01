@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""`kg_core` 只读查询核心的单元测试（纯标准库 unittest，无第三方依赖）。
+"""`gbkg.core` 只读查询核心的单元测试（纯标准库 unittest，无第三方依赖）。
 
 只读打开真实图库（`mode=ro`），大库（recommended）仅做小 limit 查询，
 整套用例耗时以毫秒计。运行：
@@ -10,15 +10,15 @@
 from __future__ import annotations
 
 import sqlite3
+import sys
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-import sys
+if str(ROOT / "src") not in sys.path:  # 未安装（可编辑）时兜底
+    sys.path.insert(0, str(ROOT / "src"))
 
-sys.path.insert(0, str(ROOT))
-
-import kg_core  # noqa: E402  (需先注入项目根目录)
+from gbkg import core as kg_core  # noqa: E402
 
 
 def require(value, message="期望非空结果，实际为 None"):

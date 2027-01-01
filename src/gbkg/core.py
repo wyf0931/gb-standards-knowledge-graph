@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """国家标准知识图谱：只读 SQLite 图查询核心层。
 
-单一事实源（SSOT）：`serve.py`（HTTP API）、`kg_cli.py`（CLI）、`mcp_server.py`
+单一事实源（SSOT）：`serve.py`（HTTP API）、`cli.py`（CLI）、`mcp.py`
 （MCP stdio server）三套入口全部复用本模块的查询实现，保证口径、返回结构一致。
 
 数据集（各自独立 SQLite，不合并）：
@@ -24,24 +24,24 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
-BASE_DIR = Path(__file__).resolve().parent
+from .paths import DATA_DIR, PROJECT_ROOT
 
-# 数据集 -> 独立图数据库（与 build_graph.py / serve.py 保持一致）
+# 数据集 -> 独立图数据库（与 pipeline/build_graph.py / serve.py 保持一致）
 DATASETS: dict[str, dict[str, Any]] = {
     "compulsory": {
         "label": "强制性",
         "subtitle": "强制性 · 现行",
-        "db": BASE_DIR / "data" / "compulsory" / "graph.sqlite",
+        "db": DATA_DIR / "compulsory" / "graph.sqlite",
     },
     "recommended": {
         "label": "推荐性",
         "subtitle": "推荐性 · 现行",
-        "db": BASE_DIR / "data" / "recommended" / "graph.sqlite",
+        "db": DATA_DIR / "recommended" / "graph.sqlite",
     },
     "guidance": {
         "label": "指导性技术文件",
         "subtitle": "指导性技术文件 · 现行",
-        "db": BASE_DIR / "data" / "guidance" / "graph.sqlite",
+        "db": DATA_DIR / "guidance" / "graph.sqlite",
     },
 }
 DEFAULT_DATASET = "compulsory"
@@ -131,7 +131,7 @@ def resolve_db(dataset: str | None = None, db_path: str | Path | None = None) ->
     if not path.exists():
         raise DatasetError(
             f"数据集 {name} 尚未构建图数据库（{path}），请先运行 "
-            f".venv/bin/python build_graph.py --dataset {name}"
+            f"uv run gbkg-graph --dataset {name}"
         )
     return name, path
 
@@ -157,7 +157,7 @@ def available_datasets() -> list[str]:
 
 
 # --------------------------------------------------------------------------- #
-# 基础解析（与 build_graph.py 写入的 props 键对齐）
+# 基础解析（与 pipeline/build_graph.py 写入的 props 键对齐）
 # --------------------------------------------------------------------------- #
 def parse_json(raw: Any) -> Any:
     if isinstance(raw, (dict, list)):
@@ -1192,7 +1192,7 @@ def schema_doc() -> dict:
         "datasets": {
             name: {
                 "label": ds["label"],
-                "db": str(Path(ds["db"]).relative_to(BASE_DIR)),
+                "db": str(Path(ds["db"]).relative_to(PROJECT_ROOT)),
                 "available": dataset_available(name),
             }
             for name, ds in DATASETS.items()

@@ -1,6 +1,6 @@
 # analysis/ — 数据挖掘原始结果（可由 `mining.report` 重跑重建）
 
-`mining/report.py` 的机器可读产物，供下游 BI / 告警做 diff；人读报告在 `docs/BUSINESS_INSIGHTS.md`。
+`src/gbkg/src/gbkg/mining/report.py` 的机器可读产物，供下游 BI / 告警做 diff；人读报告在 `docs/BUSINESS_INSIGHTS.md`。
 
 | 文件 | 说明 |
 |---|---|
@@ -10,9 +10,9 @@
 ## 重跑
 
 ```bash
-uv run python -m mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json
+uv run gbkg-report --dataset all --out docs/BUSINESS_INSIGHTS.md --json
 # 只要 JSON：
-uv run python -m mining.report --dataset all --json-only --out-dir analysis
+uv run gbkg-report --dataset all --json-only --out-dir analysis
 ```
 
 `*.json` 不入库（`.gitignore`），本 README 入库。

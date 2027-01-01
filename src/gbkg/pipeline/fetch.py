@@ -14,12 +14,12 @@
 - 重试失败页：--only-failed
 
 用法：
-    .venv/bin/python fetch_gb.py                          # 默认强制性
-    .venv/bin/python fetch_gb.py --dataset recommended     # 推荐性
-    .venv/bin/python fetch_gb.py --dataset guidance        # 指导性技术文件
-    .venv/bin/python fetch_gb.py --dataset plan            # 国家标准计划（全部状态）
-    .venv/bin/python fetch_gb.py --refresh
-    .venv/bin/python fetch_gb.py --only-failed
+    uv run gbkg-fetch                          # 默认强制性
+    uv run gbkg-fetch --dataset recommended     # 推荐性
+    uv run gbkg-fetch --dataset guidance        # 指导性技术文件
+    uv run gbkg-fetch --dataset plan            # 国家标准计划（全部状态）
+    uv run gbkg-fetch --refresh
+    uv run gbkg-fetch --only-failed
 """
 
 from __future__ import annotations
@@ -37,7 +37,7 @@ from pathlib import Path
 
 from curl_cffi import requests
 
-BASE_DIR = Path(__file__).resolve().parent
+from gbkg.paths import PROJECT_ROOT
 
 # 数据集配置：类型不同 -> 输出目录/日志目录完全不同，绝不混在一起
 DATASETS: dict[str, dict[str, str]] = {
@@ -77,8 +77,8 @@ DATASETS: dict[str, dict[str, str]] = {
 }
 
 # 以下路径在 configure_dataset() 中按 --dataset 重写（默认 compulsory）
-PAGES_DIR = BASE_DIR / "data" / "compulsory" / "pages"
-LOGS_DIR = BASE_DIR / "logs" / "compulsory"
+PAGES_DIR = PROJECT_ROOT / "data" / "compulsory" / "pages"
+LOGS_DIR = PROJECT_ROOT / "logs" / "compulsory"
 META_FILE = PAGES_DIR / "meta.json"
 FAILED_FILE = LOGS_DIR / "failed_pages.json"
 ERROR_LOG = LOGS_DIR / "fetch_errors.jsonl"
@@ -147,8 +147,8 @@ def configure_dataset(name: str) -> dict[str, str]:
     """按数据集切换全局输出/日志路径与查询类型（std_p1）。"""
     global PAGES_DIR, LOGS_DIR, META_FILE, FAILED_FILE, ERROR_LOG, LOG_FILE
     ds = DATASETS[name]
-    PAGES_DIR = BASE_DIR / ds["data_dir"] / "pages"
-    LOGS_DIR = BASE_DIR / ds["logs_dir"]
+    PAGES_DIR = PROJECT_ROOT / ds["data_dir"] / "pages"
+    LOGS_DIR = PROJECT_ROOT / ds["logs_dir"]
     META_FILE = PAGES_DIR / "meta.json"
     FAILED_FILE = LOGS_DIR / "failed_pages.json"
     ERROR_LOG = LOGS_DIR / "fetch_errors.jsonl"
@@ -604,7 +604,7 @@ def main() -> int:
     log.info("唯一 id 数量         : %d", unique_count)
     if failures:
         log.error("失败页 (%d): %s", len(failures), sorted(failures))
-        log.error("可稍后运行: .venv/bin/python fetch_gb.py --only-failed")
+        log.error("可稍后运行: uv run gbkg-fetch --only-failed")
     else:
         log.info("失败页               : 无")
     if len(totals_seen) > 1:

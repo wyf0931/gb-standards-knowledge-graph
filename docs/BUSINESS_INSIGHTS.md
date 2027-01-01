@@ -1,11 +1,11 @@
 # 国家标准知识图谱 · 自动化数据挖掘与商业价值洞察
 
-> 本报告由 `python -m mining.report` 从三套 SQLite 属性图**自动生成**，全部数字来自同一次运行的只读查询，未做任何人工调整。
+> 本报告由 `python -m gbkg.mining.report` 从三套 SQLite 属性图**自动生成**，全部数字来自同一次运行的只读查询，未做任何人工调整。
 >
 > - 生成时间：`2026-12-31T17:54:55`
 > - 数据集：强制性、推荐性、指导性技术文件
 > - 数据快照（图构建时间）：强制性 2026-12-25T23:06:49；推荐性 2026-12-25T23:00:31；指导性技术文件 2026-12-25T22:57:32
-> - 复跑命令：`python -m mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json`
+> - 复跑命令：`python -m gbkg.mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json`
 > - 规模：强制性 1,971 标准 / 24,956 节点 / 40,053 边；推荐性 46,036 标准 / 372,771 节点 / 995,560 边；指导性技术文件 943 标准 / 19,168 节点 / 31,432 边
 
 ## 0. 执行摘要
@@ -33,7 +33,7 @@
   证据：936 项标准实施已满 10 年（47.5%），其中 234 项满 20 年；另有 163 项状态已为「即将废止」  
   客群：生产企业质量部、第三方检测机构、认证机构、标准化技术委员会｜变现：换版预警年费订阅、替代标准映射数据包、检测项目重估服务
 
-> 机会打分口径见 [商业价值机会矩阵](#4-商业价值机会矩阵)；全部 6 个机会的得分由 `value_opportunities()` 输出，可 `python -m mining.report --json` 取原始 JSON 复核。
+> 机会打分口径见 [商业价值机会矩阵](#4-商业价值机会矩阵)；全部 6 个机会的得分由 `value_opportunities()` 输出，可 `python -m gbkg.mining.report --json` 取原始 JSON 复核。
 
 ## 1. 数据资产盘点
 
@@ -458,7 +458,7 @@ _HHI = Σ(单位份额²)，完全垄断为 1、完全均分为 0；本库 0.0 �
 
 ## 4. 商业价值机会矩阵
 
-打分公式（`mining/queries.py::value_opportunities`）：`score = 100 × (0.40×证据强度 + 0.25×客群规模 + 0.20×变现强度 + 0.15×(1−落地成本))`，优先级规则：score ≥70 → P0；55–69 → P1；<55 → P2。「证据强度」由实测比例算出，其余三项为人工标定（见各机会 `evidence_*` 字段）。
+打分公式（`src/gbkg/mining/queries.py::value_opportunities`）：`score = 100 × (0.40×证据强度 + 0.25×客群规模 + 0.20×变现强度 + 0.15×(1−落地成本))`，优先级规则：score ≥70 → P0；55–69 → P1；<55 → P2。「证据强度」由实测比例算出，其余三项为人工标定（见各机会 `evidence_*` 字段）。
 
 ### 4.1 机会矩阵（以「强制性」库为证据来源）
 
@@ -552,15 +552,15 @@ _读数：得分差异来自各库的真实证据比例（例如推荐性库的�
 
 ```bash
 # 1) 抓取 + 建图（数据侧，已有脚本，按需）
-env -u http_proxy -u https_proxy uv run python fetch_gb.py --dataset all
+env -u http_proxy -u https_proxy uv run gbkg-fetch --dataset all
 ./bin/build_json.sh --dataset all
-uv run python build_graph.py --dataset all
+uv run gbkg-graph --dataset all
 
 # 2) 挖掘 + 报告（本模块，只读，不写库）
-uv run python -m mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json
+uv run gbkg-report --dataset all --out docs/BUSINESS_INSIGHTS.md --json
 
 # 3) 只要原始结果（供下游服务/BI 消费）
-uv run python -m mining.report --dataset all --json-only --out-dir analysis
+uv run gbkg-report --dataset all --json-only --out-dir analysis
 ```
 
 ### 5.2 产物
@@ -574,7 +574,7 @@ uv run python -m mining.report --dataset all --json-only --out-dir analysis
 ### 5.3 定时复跑示例（crontab，每周一 03:00）
 
 ```cron
-0 3 * * 1 cd /path/to/qzbz && uv run python -m mining.report --dataset all --out docs/BUSINESS_INSIGHTS.md --json >> logs/mining/report.log 2>&1
+0 3 * * 1 cd /path/to/qzbz && uv run gbkg-report --dataset all --out docs/BUSINESS_INSIGHTS.md --json >> logs/mining/report.log 2>&1
 ```
 
 > 幂等性：同一数据快照下，报告除「生成时间」一行外内容一致；`analysis/*.json` 可直接做 diff 做「本周新增机会/新增超龄标准」告警。
@@ -639,7 +639,7 @@ _指导性技术文件_
 
 ## 6. 方法与局限
 
-### 6.1 口径定义（单一事实源：`mining/queries.py`）
+### 6.1 口径定义（单一事实源：`src/gbkg/src/gbkg/mining/queries.py`）
 
 | 指标 | 定义 | 实现 |
 | --- | --- | --- |
@@ -648,7 +648,7 @@ _指导性技术文件_
 | 密度比 | 强制性占比 ÷ 推荐性占比；>2 强制主导、<0.67 推荐主导 | `ics_coverage()` |
 | 机构共享标准数 | 两机构在同一标准上都有 `ADMINISTERED_BY`/`OVERSEEN_BY` 边 | `_SQL_ORG_PAIRS` |
 | 起草单位集中度 | HHI=Σ(单位份额²)，份额=该单位起草关系 ÷ 全部起草关系；CR-n=Top-n 单位份额 | `draft_unit_hotspots()` |
-| 起草人去重 | `DRAFT_STAFF_INFO` 的 32 位哈希 ID 为主键；同名不同 ID 视为不同人；空白差异合并为别名 | `build_graph.py` + `person_network()` |
+| 起草人去重 | `DRAFT_STAFF_INFO` 的 32 位哈希 ID 为主键；同名不同 ID 视为不同人；空白差异合并为别名 | `src/gbkg/pipeline/src/gbkg/pipeline/build_graph.py` + `person_network()` |
 | 实施年限 | `(基准日 − 生效日)/365.25`；生效日优先 `act_date`，缺失回退 `issue_date`；基准日=该库最晚日期 | `revision_watch()` |
 | 三项齐全 | 同时有起草单位 + 起草人 + ICS 归属的标准 | `_SQL_COMPLETE_THREE_WAY` |
 
@@ -671,9 +671,9 @@ _指导性技术文件_
 ### 6.4 如何复现报告里的每个数字
 
 ```bash
-uv run python -m mining.report --dataset all --json --out /tmp/insights.md
+uv run gbkg-report --dataset all --json --out /tmp/insights.md
 uv run python -c "import json;d=json.load(open('analysis/all.json'));
 print(d['results']['compulsory']['ics_coverage']['gap_summary'])"
 ```
 
-每个函数返回的 `query_timings` 记录了该结论对应的 SQL 名称、耗时与行数；所有 SQL 均可在 `mining/queries.py` 中以常量名检索到。
+每个函数返回的 `query_timings` 记录了该结论对应的 SQL 名称、耗时与行数；所有 SQL 均可在 `src/gbkg/src/gbkg/mining/queries.py` 中以常量名检索到。

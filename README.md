@@ -8,9 +8,9 @@
 
 本项目包含三部分：
 
-1. 抓取全国标准信息公共服务平台「强制性 / 现行」全部 1,971 条国家标准（`fetch_gb.py`）
+1. 抓取全国标准信息公共服务平台「强制性 / 现行」全部 1,971 条国家标准（`src/gbkg/pipeline/fetch.py`）
 2. 用 jq 合并去重为全量 JSON / CSV（`bin/build_json.sh`）
-3. 从 JSON 构建轻量级图数据库 `data/compulsory/graph.sqlite`，并提供交互式网页探索（`build_graph.py` + `serve.py` + Cytoscape.js）
+3. 从 JSON 构建轻量级图数据库 `data/compulsory/graph.sqlite`，并提供交互式网页探索（`src/gbkg/pipeline/src/gbkg/pipeline/build_graph.py` + `src/gbkg/serve.py` + Cytoscape.js）
 
 ## 快速开始
 
@@ -21,10 +21,10 @@ git clone https://github.com/wyf0931/gb-standards-knowledge-graph.git
 cd gb-standards-knowledge-graph
 uv sync          # 按 uv.lock 创建 .venv；Python 3.13 由 .python-version 锁定，缺失时自动下载
 
-env -u http_proxy -u https_proxy -u all_proxy uv run python fetch_gb.py   # 1. 抓取（~20 页）
+env -u http_proxy -u https_proxy -u all_proxy uv run gbkg-fetch   # 1. 抓取（~20 页）
 ./bin/build_json.sh                                                           # 2. jq 合并去重
-uv run python build_graph.py                                              # 3. 建 SQLite 属性图
-uv run python serve.py --open                                             # 4. 打开 http://127.0.0.1:8765
+uv run gbkg-graph                                              # 3. 建 SQLite 属性图
+uv run gbkg-serve --open                                             # 4. 打开 http://127.0.0.1:8765
 ```
 
 > 未安装 uv：`brew install uv` 或 `curl -LsSf https://astral.sh/uv/install.sh | sh`；也可退回 pip：
@@ -35,7 +35,7 @@ uv run python serve.py --open                                             # 4. �
 
 ### 数据集（各自独立存放，不合并）
 
-`fetch_gb.py` 按 `--dataset` 分类型抓取，每套数据有独立的页目录、日志目录与全量 JSON：
+`src/gbkg/pipeline/fetch.py` 按 `--dataset` 分类型抓取，每套数据有独立的页目录、日志目录与全量 JSON：
 
 | `--dataset` | 检⁠索⁠类⁠型 | 分页目录 | 日志目录 | 全量 JSON | 条数 |
 |---|---|---|---|---|---:|
@@ -45,18 +45,18 @@ uv run python serve.py --open                                             # 4. �
 | `plan` | 国⁠家⁠标⁠准⁠计⁠划（全⁠部⁠状⁠态） | `data/plan/pages/` | `logs/plan/` | `data/plan/gb_plan_all.json` | 77,814 |
 
 ```bash
-uv run python fetch_gb.py --dataset guidance
+uv run gbkg-fetch --dataset guidance
 ./bin/build_json.sh --dataset guidance
 
 # 国家标准计划（tid=1，无类型/状态过滤）：独立目录 data/plan/，不与上面三套合并
 env -u http_proxy -u https_proxy -u all_proxy \
-  uv run python fetch_gb.py --dataset plan --page-size 100 --workers 2 --min-interval 1.2 --jitter 0.3
+  uv run gbkg-fetch --dataset plan --page-size 100 --workers 2 --min-interval 1.2 --jitter 0.3
 ./bin/build_json.sh --dataset plan
-uv run python export_plan.py        # -> data/plan/gb_plan_all.csv + manifest.json + docs/datasets/plan-qa.md
+uv run gbkg-export-plan        # -> data/plan/gb_plan_all.csv + manifest.json + docs/datasets/plan-qa.md
 ```
 
 > 本机若开着代理（`http_proxy`/`https_proxy`），`std.samr.gov.cn` 的 TLS 握手会被中断（SSL_ERROR_SYSCALL）。
-> 抓取时请直连：`env -u http_proxy -u https_proxy -u all_proxy uv run python fetch_gb.py --dataset guidance`。
+> 抓取时请直连：`env -u http_proxy -u https_proxy -u all_proxy uv run gbkg-fetch --dataset guidance`。
 > 接口对频率敏感，实测 4 并发 + 0.4s 间隔会返回 403「访问过于频繁」，建议 `--workers 2 --min-interval 1.5`。
 
 > 说明：三套数据集各自独立建图（见下文「构建图数据库」），图数据库与网页均支持按数据集切换，互不混合。
@@ -76,7 +76,7 @@ python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt
 ### 抓取
 
 ```bash
-uv run python fetch_gb.py
+uv run gbkg-fetch
 ```
 
 - 接口 `total=1971`，默认 `pageSize=100`（接口实测支持），共 20 页。
@@ -176,10 +176,10 @@ meta(key TEXT PRIMARY KEY, value JSON)
 | `guidance` | `data/guidance/gb_guidance_current_all.json` | `data/guidance/graph.sqlite` | 19,168 | 31,432 |
 
 ```bash
-uv run python build_graph.py                       # compulsory
-uv run python build_graph.py --dataset recommended
-uv run python build_graph.py --dataset guidance
-uv run python build_graph.py --dataset all          # 依次构建三套
+uv run gbkg-graph                       # compulsory
+uv run gbkg-graph --dataset recommended
+uv run gbkg-graph --dataset guidance
+uv run gbkg-graph --dataset all          # 依次构建三套
 ```
 
 输出写入各自目录（临时文件写入后原子替换）。数据质量统计会写入 `meta` 表并打印；`meta` 中同时记录 `dataset` 与 `label`。
@@ -223,9 +223,9 @@ LIMIT 20;
 ## 3. 交互式网页
 
 ```bash
-uv run python serve.py                          # http://127.0.0.1:8765（默认 compulsory）
-uv run python serve.py --dataset recommended     # 默认打开推荐性数据集
-uv run python serve.py --port 9000 --open
+uv run gbkg-serve                          # http://127.0.0.1:8765（默认 compulsory）
+uv run gbkg-serve --dataset recommended     # 默认打开推荐性数据集
+uv run gbkg-serve --port 9000 --open
 ```
 
 ### 运维脚本 `bin/ops.sh`
@@ -251,7 +251,7 @@ bin/ops.sh stop                                   # 停止并等待端口释放
 
 - 运行状态保存在 `.run/`（`ops.pid` / `ops.state`，已 gitignore）；`status` / `restart` 会沿用上次保存的 host/port/dataset。
 - 解释器自动选择：`uv run python`（探测失败时回退 `.venv/bin/python` → `python3`），也可用 `OPS_PYTHON=...` 指定。
-- 安全护栏：启动前检查端口占用（被非本项目进程占用则拒绝），停止前用工作目录校验目标进程确实是本项目的 `serve.py`。
+- 安全护栏：启动前检查端口占用（被非本项目进程占用则拒绝），停止前用工作目录校验目标进程确实是本项目的 `src/gbkg/serve.py`。
 
 网页由 Python 标准库 HTTP 服务 + SQLite 查询 API + 本地 Cytoscape.js 组成（无前端构建步骤、无需联网 CDN）：
 
@@ -283,16 +283,21 @@ bin/ops.sh stop                                   # 停止并等待端口释放
 ## 文件结构
 
 ```
+src/gbkg/                   Python 包（uv 可编辑安装，控制台脚本见 pyproject [project.scripts]）
+  __init__.py               版本号与包说明
+  paths.py                  项目根 / data / logs / docs / analysis / web 路径解析（GBKG_ROOT 可覆盖）
+  core.py                   只读查询核心（SSOT，供 serve / CLI / MCP 共用）
+  serve.py                  本地 HTTP 服务 + /api/* 查询（gbkg-serve）
+  cli.py                    查询命令行 9 子命令（gbkg）
+  mcp.py                    MCP stdio server 8 工具（gbkg-mcp）
+  pipeline/fetch.py         抓取页数据（gbkg-fetch，curl_cffi，支持 --dataset）
+  pipeline/build_graph.py   全量 JSON → SQLite 属性图（gbkg-graph）
+  pipeline/export_plan.py   plan 数据集后处理：CSV + manifest + 核验（gbkg-export-plan）
+  mining/queries.py         只读分析查询层
+  mining/report.py          挖掘报告生成（gbkg-report）
+
 bin/ops.sh                  服务运维脚本 start/stop/status/restart
 bin/build_json.sh           jq 合并去重（按数据集）
-fetch_gb.py                 抓取页数据（curl_cffi，支持 --dataset）
-build_graph.py              JSON -> SQLite 属性图（支持 --dataset）
-export_plan.py              plan 数据集后处理（CSV + manifest + 核验报告）
-serve.py                    本地 HTTP 服务与图查询 API（支持 --dataset 与网页切换）
-kg_core.py                 只读查询核心（SSOT，供 serve / CLI / MCP 共用）
-kg_cli.py                   命令行入口（9 子命令）
-mcp_server.py               MCP stdio server（8 工具）
-mining/                     数据挖掘管线（queries.py + report.py）
 scripts/                    一次性 / 独立复核脚本（probe_caps.py、verify_plan.py）
 tests/                      单元测试 + 对比度审计 + 运行时探针
 web/index.html              网页
@@ -325,4 +330,4 @@ docs/                       全部文档
 ## 说明
 
 - 若以后需要 Cypher 语法或更大规模图计算，可平滑迁移到嵌入式图库 Kùzu；当前数据规模下 SQLite 属性图在性能、依赖和可移植性上最简单。
-- 网页需通过 `serve.py` 启动后访问；直接双击 `index.html` 无法加载 API 数据。
+- 网页需通过 `src/gbkg/serve.py` 启动后访问；直接双击 `index.html` 无法加载 API 数据。

@@ -16,10 +16,10 @@
 退出码: 0 成功 / 1 运行时错误 / 2 参数错误 / 3 数据缺失（数据集未构建、节点不存在等）
 
 用法:
-    .venv/bin/python kg_cli.py stats
-    .venv/bin/python kg_cli.py search GB1002 --limit 5
-    .venv/bin/python kg_cli.py node std:GB1002-2024 --json
-    .venv/bin/python kg_cli.py sql "SELECT type, COUNT(*) c FROM nodes GROUP BY type"
+    uv run gbkg stats
+    uv run gbkg search GB1002 --limit 5
+    uv run gbkg node std:GB1002-2024 --json
+    uv run gbkg sql "SELECT type, COUNT(*) c FROM nodes GROUP BY type"
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import sys
 import unicodedata
 from typing import Any
 
-import kg_core
+from . import core
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -103,8 +103,8 @@ def section(title: str) -> str:
 # 子命令实现（返回 (exit_code, payload)）
 # --------------------------------------------------------------------------- #
 def cmd_search(args: argparse.Namespace, dataset: str, db_path: str | None) -> tuple[int, dict]:
-    limit = kg_core.clamp_int(getattr(args, "limit", None) or 30, 1, 100, 30)
-    payload = kg_core.search(
+    limit = core.clamp_int(getattr(args, "limit", None) or 30, 1, 100, 30)
+    payload = core.search(
         dataset=dataset, q=args.query, type=args.type or "", limit=limit, db_path=db_path
     )
     if args.json:
@@ -132,7 +132,7 @@ def cmd_search(args: argparse.Namespace, dataset: str, db_path: str | None) -> t
 
 
 def cmd_node(args: argparse.Namespace, dataset: str, db_path: str | None) -> tuple[int, dict]:
-    result = kg_core.node(dataset=dataset, id=args.id, db_path=db_path)
+    result = core.node(dataset=dataset, id=args.id, db_path=db_path)
     if result is None:
         return EXIT_DATA, {"error": f"节点不存在: {args.id}", "dataset": dataset, "id": args.id}
     if args.json:
@@ -171,8 +171,8 @@ def cmd_node(args: argparse.Namespace, dataset: str, db_path: str | None) -> tup
 
 
 def cmd_expand(args: argparse.Namespace, dataset: str, db_path: str | None) -> tuple[int, dict]:
-    limit = kg_core.clamp_int(getattr(args, "limit", None) or 160, 1, 600, 160)
-    result = kg_core.expand(dataset=dataset, id=args.id, limit=limit, db_path=db_path)
+    limit = core.clamp_int(getattr(args, "limit", None) or 160, 1, 600, 160)
+    result = core.expand(dataset=dataset, id=args.id, limit=limit, db_path=db_path)
     if result is None:
         return EXIT_DATA, {"error": f"节点不存在: {args.id}", "dataset": dataset, "id": args.id}
     if args.json:
@@ -200,8 +200,8 @@ def cmd_expand(args: argparse.Namespace, dataset: str, db_path: str | None) -> t
 
 
 def cmd_neighbors(args: argparse.Namespace, dataset: str, db_path: str | None) -> tuple[int, dict]:
-    limit = kg_core.clamp_int(getattr(args, "limit", None) or 80, 1, 600, 80)
-    result = kg_core.neighbors(
+    limit = core.clamp_int(getattr(args, "limit", None) or 80, 1, 600, 80)
+    result = core.neighbors(
         dataset=dataset,
         id=args.id,
         edge_type=args.edge_type or None,
@@ -231,7 +231,7 @@ def cmd_neighbors(args: argparse.Namespace, dataset: str, db_path: str | None) -
 
 
 def cmd_path(args: argparse.Namespace, dataset: str, db_path: str | None) -> tuple[int, dict]:
-    result = kg_core.path(
+    result = core.path(
         dataset=dataset, src=args.src, dst=args.dst, max_hops=args.max_hops, db_path=db_path
     )
     if not result.get("found"):
@@ -254,7 +254,7 @@ def cmd_path(args: argparse.Namespace, dataset: str, db_path: str | None) -> tup
 
 
 def cmd_stats(args: argparse.Namespace, dataset: str, db_path: str | None) -> tuple[int, dict]:
-    result = kg_core.stats(dataset=dataset, db_path=db_path)
+    result = core.stats(dataset=dataset, db_path=db_path)
     if args.json:
         return EXIT_OK, result
     meta = result.get("meta") or {}
@@ -304,8 +304,8 @@ def cmd_stats(args: argparse.Namespace, dataset: str, db_path: str | None) -> tu
 
 
 def cmd_overview(args: argparse.Namespace, dataset: str, db_path: str | None) -> tuple[int, dict]:
-    limit = kg_core.clamp_int(getattr(args, "limit", None) or 240, 10, 600, 240)
-    result = kg_core.overview(
+    limit = core.clamp_int(getattr(args, "limit", None) or 240, 10, 600, 240)
+    result = core.overview(
         dataset=dataset,
         mode=args.mode,
         min_weight=args.min_weight,
@@ -333,13 +333,13 @@ def cmd_overview(args: argparse.Namespace, dataset: str, db_path: str | None) ->
 
 
 def cmd_sql(args: argparse.Namespace, dataset: str, db_path: str | None) -> tuple[int, dict]:
-    limit = kg_core.clamp_int(
-        getattr(args, "limit", None) or kg_core.SQL_DEFAULT_ROWS,
+    limit = core.clamp_int(
+        getattr(args, "limit", None) or core.SQL_DEFAULT_ROWS,
         1,
-        kg_core.SQL_MAX_ROWS,
-        kg_core.SQL_DEFAULT_ROWS,
+        core.SQL_MAX_ROWS,
+        core.SQL_DEFAULT_ROWS,
     )
-    result = kg_core.sql(dataset=dataset, sql=args.statement, limit=limit, db_path=db_path)
+    result = core.sql(dataset=dataset, sql=args.statement, limit=limit, db_path=db_path)
     if args.json:
         return EXIT_OK, result
     lines = [
@@ -351,7 +351,7 @@ def cmd_sql(args: argparse.Namespace, dataset: str, db_path: str | None) -> tupl
 
 
 def cmd_mine(args: argparse.Namespace, dataset: str, db_path: str | None) -> tuple[int, dict]:
-    from mcp_server import call_mining, discover_mining_specs, load_mining
+    from .mcp import call_mining, discover_mining_specs, load_mining
 
     module = load_mining()
     if module is None:
@@ -431,7 +431,7 @@ def add_common(parser: argparse.ArgumentParser, suppress: bool) -> None:
     default = argparse.SUPPRESS if suppress else None
     parser.add_argument(
         "--dataset",
-        choices=sorted(kg_core.DATASETS),
+        choices=sorted(core.DATASETS),
         default=default,
         help="数据集：compulsory(强制性) / recommended(推荐性) / guidance(指导性技术文件)",
     )
@@ -451,7 +451,7 @@ def add_common(parser: argparse.ArgumentParser, suppress: bool) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="kg_cli.py",
+        prog="gbkg",
         description=(
             "国家标准知识图谱只读命令行：搜索/详情/子图/邻居/路径/统计/全景/挖掘/只读 SQL。"
             "不写库、不联网。"
@@ -459,13 +459,13 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             "示例：\n"
-            "  kg_cli.py stats\n"
-            "  kg_cli.py search GB1002 --limit 5\n"
-            "  kg_cli.py node std:GB1002-2024 --json\n"
-            "  kg_cli.py neighbors org:工业和信息化部 --edge-type ADMINISTERED_BY --limit 20\n"
-            "  kg_cli.py path std:GB1002-2024 org:工业和信息化部\n"
-            "  kg_cli.py overview --mode org --min-weight 50 --limit 30\n"
-            "  kg_cli.py sql \"SELECT type, COUNT(*) c FROM nodes GROUP BY type\"\n"
+            "  gbkg stats\n"
+            "  gbkg search GB1002 --limit 5\n"
+            "  gbkg node std:GB1002-2024 --json\n"
+            "  gbkg neighbors org:工业和信息化部 --edge-type ADMINISTERED_BY --limit 20\n"
+            "  gbkg path std:GB1002-2024 org:工业和信息化部\n"
+            "  gbkg overview --mode org --min-weight 50 --limit 30\n"
+            "  gbkg sql \"SELECT type, COUNT(*) c FROM nodes GROUP BY type\"\n"
             "退出码：0 成功 / 1 运行时错误 / 2 参数错误 / 3 数据缺失"
         ),
     )
@@ -474,7 +474,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_search = sub.add_parser("search", help="搜索节点")
     p_search.add_argument("query", help="关键词（标准号/标准名/机构/起草单位/起草人/ICS）")
-    p_search.add_argument("--type", choices=sorted(kg_core.NODE_TYPE_LABELS), help="限定节点类型")
+    p_search.add_argument("--type", choices=sorted(core.NODE_TYPE_LABELS), help="限定节点类型")
     add_common(p_search, suppress=True)
 
     p_node = sub.add_parser("node", help="节点详情 + 分组关联")
@@ -488,7 +488,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_neighbors = sub.add_parser("neighbors", help="扁平邻居列表")
     p_neighbors.add_argument("id", help="节点 ID")
     p_neighbors.add_argument(
-        "--edge-type", choices=sorted(kg_core.EDGE_TYPE_LABELS), help="限定边类型"
+        "--edge-type", choices=sorted(core.EDGE_TYPE_LABELS), help="限定边类型"
     )
     p_neighbors.add_argument(
         "--direction", choices=["both", "in", "out"], default="both", help="边方向（默认 both）"
@@ -531,13 +531,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return EXIT_USAGE
 
-    dataset = getattr(args, "dataset", None) or kg_core.DEFAULT_DATASET
+    dataset = getattr(args, "dataset", None) or core.DEFAULT_DATASET
     db_override = getattr(args, "db", None)
     args.json = bool(getattr(args, "json", False))
 
     try:
-        dataset, resolved = kg_core.resolve_db(dataset, db_override)
-    except kg_core.DatasetError as exc:
+        dataset, resolved = core.resolve_db(dataset, db_override)
+    except core.DatasetError as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return EXIT_DATA
     db_path = str(resolved)
@@ -545,12 +545,12 @@ def main(argv: list[str] | None = None) -> int:
     handler = COMMANDS[args.command]
     try:
         code, payload = handler(args, dataset, db_path)
-    except kg_core.QueryError as exc:
+    except core.QueryError as exc:
         print(f"错误：{exc}", file=sys.stderr)
         if args.json:
             print(json.dumps({"error": str(exc), "dataset": dataset}, ensure_ascii=False))
         return EXIT_USAGE
-    except kg_core.DatasetError as exc:
+    except core.DatasetError as exc:
         print(f"错误：{exc}", file=sys.stderr)
         return EXIT_DATA
     except BrokenPipeError:
