@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>组件风格提案 v2 · 色块系统（Tonal Surfaces）</title>
+<style>
+/* ============================================================
+   令牌（与 web/tokens.css v2 同值；本页自包含，无外部资源）
+   ============================================================ */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --bg:#e9edf3; --surface:#ffffff; --surface-2:#f5f7fa;
+  --ctl-bg:#e9eef5; --ctl-bg-hover:#dfe6ef; --ctl-active-bg:#ffffff;
+  --canvas:#f8fafc; --canvas-2:#e6edf5;
+  --line-decor:#dfe5ee; --line-inset:rgba(16,24,40,.10); --line-strong:#71829a;
+  --text:#101828; --text-strong:#0b1220; --text-muted:#4f6079; --text-subtle:#57687f; --text-inverse:#f8fafc;
+  --accent:#1c4fd6; --accent-hover:#1740b4; --accent-strong:#123a86; --accent-contrast:#ffffff;
+  --accent-soft:rgba(28,79,214,.10); --accent-soft-hover:rgba(28,79,214,.14); --accent-ring:rgba(28,79,214,.22);
+  --danger:#b3261e; --danger-soft:rgba(179,38,30,.10);
+  --focus:#1c4fd6;
+  --node-standard:#1d4ed8; --node-organization:#b45309; --node-draft-unit:#047857; --node-person:#6d28d9; --node-ics:#0e7490;
+  --shadow-1:0 1px 2px rgba(16,24,40,.10), 0 1px 1px rgba(16,24,40,.04);
+  --shadow-2:0 8px 24px rgba(16,24,40,.12), 0 2px 6px rgba(16,24,40,.06);
+  --r-xs:4px; --r-sm:8px; --r-md:12px; --r-lg:16px; --r-pill:999px;
+  --dur-fast:120ms; --dur:180ms; --dur-panel:240ms; --ease:cubic-bezier(.2,0,0,1);
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px; --sp-8:32px;
+  --fs-2xs:11px; --fs-xs:12px; --fs-sm:12.5px; --fs-body:13.5px; --fs-title:15px; --fs-display:17px;
+  --ctl-h:34px; --ctl-h-sm:28px;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg:#0b1220; --surface:#111a2b; --surface-2:#172234;
+  --ctl-bg:#1c2844; --ctl-bg-hover:#223050; --ctl-active-bg:#233255;
+  --canvas:#14203a; --canvas-2:#0e1729;
+  --line-decor:#263146; --line-inset:rgba(233,239,249,.12); --line-strong:#6a7d9c;
+  --text:#e9eff9; --text-strong:#ffffff; --text-muted:#a6b4c9; --text-subtle:#93a3ba; --text-inverse:#071426;
+  --accent:#6aa9ff; --accent-hover:#8bbdff; --accent-strong:#a8cdff; --accent-contrast:#071426;
+  --accent-soft:rgba(106,169,255,.16); --accent-soft-hover:rgba(106,169,255,.22); --accent-ring:rgba(106,169,255,.30);
+  --danger:#ff8a80; --danger-soft:rgba(255,138,128,.14);
+  --focus:#8ab4ff;
+  --node-standard:#6aa9ff; --node-organization:#f0b03f; --node-draft-unit:#3ddc97; --node-person:#b49cff; --node-ics:#35d4e6;
+  --shadow-1:0 1px 2px rgba(0,0,0,.45), 0 1px 1px rgba(0,0,0,.25);
+  --shadow-2:0 10px 28px rgba(0,0,0,.55), 0 2px 8px rgba(0,0,0,.40);
+}
+
+/* ============================================================
+   页面骨架
+   ============================================================ */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: var(--fs-body); line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+h1, h2, h3 { margin: 0; letter-spacing: 0; }
+h1 { font-size: var(--fs-display); font-weight: 680; color: var(--text-strong); }
+h2 { font-size: var(--fs-xs); font-weight: 650; color: var(--text-muted); }
+p { margin: 0; }
+
+.wrap { max-width: 1080px; margin: 0 auto; padding: var(--sp-6) var(--sp-5) 56px; }
+
+.top {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5); margin-bottom: var(--sp-5);
+  background: var(--surface); border-radius: var(--r-lg);
+}
+.top .sub { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-xs); }
+.top-right { display: flex; align-items: center; gap: var(--sp-2); flex: 0 0 auto; }
+.switch {
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  padding: 3px; background: var(--ctl-bg); border-radius: var(--r-md);
+}
+.switch button {
+  min-height: var(--ctl-h-sm); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-xs); font-weight: 500;
+  cursor: pointer; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.switch button[aria-pressed="true"] {
+  background: var(--ctl-active-bg); color: var(--text-strong); font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--line-inset), var(--shadow-1);
+}
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.card { background: var(--surface); border-radius: var(--r-lg); padding: var(--sp-4); min-width: 0; }
+.card.wide { grid-column: 1 / -1; }
+.card h2 { margin-bottom: var(--sp-3); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.row + .row { margin-top: var(--sp-3); }
+.stack { display: flex; flex-direction: column; gap: var(--sp-2); }
+.note { margin-top: var(--sp-3); color: var(--text-muted); font-size: var(--fs-2xs); }
+.tag { display: inline-block; margin-right: var(--sp-2); padding: 1px 6px; border-radius: var(--r-xs); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-2xs); }
+
+/* ============================================================
+   组件（与 web/ui.css v2 同值）
+   ============================================================ */
+.btn {
+  --btn-bg: var(--ctl-bg); --btn-fg: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1);
+  min-height: var(--ctl-h); padding: 0 var(--sp-3); border: 0; border-radius: var(--r-md);
+  background: var(--btn-bg); color: var(--btn-fg);
+  font: inherit; font-size: var(--fs-sm); font-weight: 550; line-height: 1.2; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.btn:hover { --btn-bg: var(--ctl-bg-hover); --btn-fg: var(--text-strong); }
+.btn.primary { --btn-bg: var(--accent); --btn-fg: var(--accent-contrast); font-weight: 650; }
+.btn.primary:hover { --btn-bg: var(--accent-hover); --btn-fg: var(--accent-contrast); }
+.btn.ghost { --btn-bg: transparent; --btn-fg: var(--text-muted); }
+.btn.ghost:hover { --btn-bg: var(--ctl-bg); --btn-fg: var(--text-strong); }
+.btn.icon { width: var(--ctl-h); padding: 0; color: var(--text-muted); }
+.btn.icon:hover { color: var(--text-strong); }
+.btn.sm { min-height: var(--ctl-h-sm); padding: 0 var(--sp-2); font-size: var(--fs-xs); border-radius: var(--r-sm); }
+.btn[aria-expanded="true"] { --btn-bg: var(--accent); --btn-fg: var(--accent-contrast); }
+.btn[disabled] { opacity: .45; cursor: not-allowed; }
+.btn svg { display: block; width: 16px; height: 16px; }
+
+/* 强制态：用于在静态展示里呈现 hover / focus */
+.is-hover.btn { --btn-bg: var(--ctl-bg-hover); --btn-fg: var(--text-strong); }
+.is-hover.primary { --btn-bg: var(--accent-hover); --btn-fg: var(--accent-contrast); }
+.is-focus { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.field, .select {
+  width: 100%; min-width: 0; background: var(--ctl-bg); color: var(--text);
+  border: 0; border-radius: var(--r-sm); padding: var(--sp-2) 10px;
+  font: inherit; font-size: var(--fs-sm); transition: background-color var(--dur-fast) var(--ease);
+}
+.field::placeholder { color: var(--text-subtle); opacity: 1; }
+.field:hover, .select:hover, .is-hover.field { background: var(--ctl-bg-hover); }
+.select {
+  appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 30px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 15px) calc(50% + 1px), calc(100% - 10px) calc(50% + 1px);
+  background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+
+.seg { display: inline-flex; align-items: center; gap: 2px; padding: 2px; background: var(--ctl-bg); border-radius: var(--r-md); }
+.seg.full { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0,1fr); width: 100%; }
+.seg button {
+  padding: 5px 10px; border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--text-muted); font: inherit; font-size: var(--fs-xs); font-weight: 500; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.seg button:hover { background: var(--ctl-bg-hover); color: var(--text-strong); }
+.seg button.active, .seg button[aria-pressed="true"] {
+  background: var(--ctl-active-bg); color: var(--text-strong); font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--line-inset), var(--shadow-1);
+}
+.seg .count { margin-left: 5px; color: var(--text-muted); font-size: var(--fs-2xs); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: var(--sp-1); max-width: 100%;
+  padding: 3px var(--sp-2); border: 0; border-radius: var(--r-pill);
+  background: var(--ctl-bg); color: var(--text); font: inherit; font-size: var(--fs-2xs);
+  overflow-wrap: anywhere;
+}
+button.chip { font-size: var(--fs-xs); cursor: pointer; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+button.chip:hover { background: var(--ctl-bg-hover); color: var(--text-strong); }
+.badge {
+  display: inline-flex; align-items: center; gap: 5px; padding: 2px var(--sp-2); border-radius: var(--r-pill);
+  background: var(--c, var(--text-muted)); color: var(--text-inverse); font-size: var(--fs-2xs); font-weight: 650;
+}
+.count {
+  margin-left: auto; padding: 0 7px; border-radius: var(--r-pill);
+  background: var(--accent-soft); color: var(--accent-strong);
+  font-size: var(--fs-2xs); font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.dot { display: inline-block; flex: 0 0 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--text-muted)); }
+kbd {
+  display: inline-block; min-width: 20px; padding: 1px 6px; border: 0; border-radius: var(--r-xs);
+  background: var(--surface); color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-2xs); text-align: center;
+}
+.stat { display: inline-flex; align-items: baseline; gap: var(--sp-1); color: var(--text-muted); font-size: var(--fs-2xs); white-space: nowrap; }
+.stat b { color: var(--text-strong); font-size: var(--fs-sm); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.list { display: flex; flex-direction: column; gap: 2px; }
+.item {
+  display: block; width: 100%; padding: 7px 9px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+}
+.item:hover, .is-hover.item { background: var(--ctl-bg); }
+.item.active { background: var(--accent-soft); color: var(--accent-strong); }
+.item.active:hover { background: var(--accent-soft-hover); }
+.item .head { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.item .label { color: var(--text-strong); font-size: var(--fs-sm); font-weight: 550; overflow-wrap: anywhere; }
+.item .sub { margin-top: 1px; color: var(--text-muted); font-size: var(--fs-2xs); overflow-wrap: anywhere; }
+.item.active .label { color: var(--accent-strong); }
+
+.callout { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-xs); }
+.callout li { display: flex; gap: var(--sp-1); margin: 0 0 5px; }
+.callout li:last-child { margin-bottom: 0; }
+.callout b { color: var(--text-strong); font-weight: 600; }
+ul.callout { margin: 0; padding: var(--sp-2) var(--sp-3); list-style: none; }
+
+.divider { height: 1px; margin: var(--sp-3) 0; background: var(--line-decor); }
+
+/* 浮层 */
+.canvas-demo {
+  position: relative; min-height: 190px; border-radius: var(--r-md); padding: var(--sp-4);
+  background: radial-gradient(circle at 50% 42%, var(--canvas) 0%, color-mix(in srgb, var(--canvas) 82%, var(--bg)) 100%);
+}
+.dock {
+  position: absolute; left: var(--sp-4); bottom: var(--sp-4);
+  display: inline-flex; align-items: center; gap: var(--sp-2);
+  padding: 5px 6px 5px 10px; border-radius: var(--r-lg);
+  background: var(--surface); box-shadow: var(--shadow-2);
+}
+.dock-label { font-size: var(--fs-2xs); font-weight: 650; color: var(--text-muted); white-space: nowrap; }
+.tooltip {
+  position: absolute; right: var(--sp-4); top: var(--sp-4); max-width: 220px;
+  padding: var(--sp-2) 10px; border-radius: var(--r-md); background: var(--surface); box-shadow: var(--shadow-2);
+  font-size: var(--fs-sm);
+}
+.tooltip .t-label { margin-top: 3px; font-weight: 600; color: var(--text-strong); }
+.tooltip .t-sub { margin-top: 2px; color: var(--text-muted); font-size: var(--fs-xs); }
+.toast {
+  position: absolute; left: 50%; top: var(--sp-4); transform: translateX(-50%);
+  padding: var(--sp-2) 14px; border-radius: var(--r-md); background: var(--surface); color: var(--text);
+  font-size: var(--fs-sm); box-shadow: var(--shadow-2); white-space: nowrap;
+}
+.toast.error { background: var(--danger-soft); color: var(--danger); font-weight: 550; }
+
+/* 对比区 */
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
+.pane { padding: var(--sp-4); border-radius: var(--r-md); background: var(--bg); }
+.pane h3 { font-size: var(--fs-xs); font-weight: 650; color: var(--text-muted); margin-bottom: var(--sp-3); }
+.pane .box { background: var(--surface); border-radius: var(--r-md); padding: var(--sp-3); }
+.pane .box + .box { margin-top: var(--sp-2); }
+/* v1：边框套边框 */
+.v1 .box { border: 1px solid var(--line-strong); }
+.v1 .btn { border: 1px solid var(--line-strong); background: var(--surface); }
+.v1 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.v1 .seg { border: 1px solid var(--line-strong); background: var(--surface-2); }
+.v1 .seg button.active { background: var(--surface); border: 1px solid var(--line-strong); box-shadow: var(--shadow-1); }
+.v1 .chip { border: 1px solid var(--line-strong); background: var(--surface); }
+.v1 .field { border: 1px solid var(--line-strong); background: var(--surface-2); }
+
+.budget { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: var(--sp-2); margin-top: var(--sp-3); }
+.budget div { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); background: var(--surface-2); }
+.budget b { display: block; font-size: var(--fs-title); color: var(--text-strong); font-variant-numeric: tabular-nums; }
+.budget span { font-size: var(--fs-2xs); color: var(--text-muted); }
+
+@media (max-width: 760px) {
+  .grid, .compare { grid-template-columns: 1fr; }
+  .budget { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .wrap { padding: var(--sp-4) var(--sp-3) 40px; }
+  .top { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <h1>组件风格提案 v2 · 色块优先</h1>
+      <p class="sub">Tonal Surfaces —— 容器零边框 · 控件单一填充 · 线只有两档（≤1.5:1 装饰 / ≥3:1 承重）</p>
+    </div>
+    <div class="top-right">
+      <div class="switch" role="group" aria-label="主题">
+        <button type="button" id="tLight" aria-pressed="true">亮色</button>
+        <button type="button" id="tDark" aria-pressed="false">深色</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="grid">
+
+    <!-- 按钮 -->
+    <section class="card">
+      <h2>按钮 · 填充即边界（无 border）</h2>
+      <div class="row">
+        <button class="btn primary">搜索</button>
+        <button class="btn">适应画布</button>
+        <button class="btn ghost">取消</button>
+        <button class="btn icon" aria-label="切换主题">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+        </button>
+      </div>
+      <div class="row">
+        <button class="btn sm primary">搜索</button>
+        <button class="btn sm">展开</button>
+        <button class="btn sm" aria-expanded="true">详情</button>
+        <button class="btn" disabled>禁用</button>
+      </div>
+      <div class="row">
+        <button class="btn is-hover">悬停态</button>
+        <button class="btn is-focus">焦点态（2px 环 + 2px 偏移）</button>
+        <button class="btn ghost is-focus">幽灵 + 焦点</button>
+      </div>
+      <p class="note"><span class="tag">ΔL* 6.1</span>填充与卡片可感知；主按钮是面板内唯一强调块。</p>
+    </section>
+
+    <!-- 表单 -->
+    <section class="card">
+      <h2>表单域 · filled field（无边框）</h2>
+      <div class="stack">
+        <input class="field" type="search" placeholder="标准号 / 机构 / 单位 / 起草人 / ICS" aria-label="搜索">
+        <input class="field is-focus" type="search" value="GB/T 1.1" aria-label="搜索（焦点态）">
+        <select class="select" aria-label="节点类型">
+          <option>全部类型</option><option>国家标准</option><option>机构（主管/归口）</option>
+        </select>
+        <input class="field is-hover" type="search" placeholder="悬停态" aria-label="悬停">
+      </div>
+      <p class="note">placeholder 4.88:1 · 文字 15.22:1 · 焦点环 5.74:1（均对控件填充）。</p>
+    </section>
+
+    <!-- 分段 -->
+    <section class="card">
+      <h2>分段控件 · 拇指片，不是边框</h2>
+      <div class="stack">
+        <div class="seg full" role="group" aria-label="视图">
+          <button type="button" class="active" aria-pressed="true">机构 × ICS 领域</button>
+          <button type="button" aria-pressed="false">机构协作网络</button>
+        </div>
+        <div class="seg" role="group" aria-label="数据集">
+          <button type="button" class="active">强制性<span class="count">1,971</span></button>
+          <button type="button">推荐性<span class="count">46,036</span></button>
+          <button type="button" disabled>指导性技术文件</button>
+        </div>
+        <div class="row">
+          <div class="seg" role="group" aria-label="拖拽跟随">
+            <button type="button" class="active">一阶邻居</button>
+            <button type="button">全部可见</button>
+            <button type="button">关闭</button>
+          </div>
+          <span class="note" style="margin:0">容器无边框 · 激活片 = 亮填充 + 内描边 + 微阴影</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 胶囊 / 徽标 -->
+    <section class="card">
+      <h2>胶囊 · 徽标 · 计数 · 键帽 · 数据读数</h2>
+      <div class="row">
+        <button class="chip"><span class="dot" style="--c:var(--node-organization)"></span>工业和信息化部</button>
+        <button class="chip"><span class="dot" style="--c:var(--node-ics)"></span>农业</button>
+        <button class="chip"><span class="dot" style="--c:var(--node-ics)"></span>医药卫生技术</button>
+      </div>
+      <div class="row">
+        <span class="badge" style="--c:var(--node-standard)">国家标准</span>
+        <span class="badge" style="--c:var(--node-draft-unit)">起草单位</span>
+        <span class="badge" style="--c:var(--node-person)">起草人</span>
+        <span class="count" style="margin-left:0">24</span>
+        <kbd>单击</kbd><kbd>双击</kbd><kbd>Ctrl</kbd>
+      </div>
+      <div class="divider"></div>
+      <div class="row" style="gap:var(--sp-4)">
+        <span class="stat"><b>1,971</b>标准</span>
+        <span class="stat"><b>172</b>机构</span>
+        <span class="stat"><b>7,948</b>起草单位</span>
+        <span class="stat"><b>14,438</b>起草人</span>
+        <span class="stat"><b>427</b>ICS</span>
+      </div>
+      <p class="note"><span class="tag">键帽</span>只在 <code>--surface-2</code> 井里反向取白；统计读数不再做成 5 个胶囊。</p>
+    </section>
+
+    <!-- 卡片 + 列表 -->
+    <section class="card">
+      <h2>列表项 · 选中靠色调，不靠描边</h2>
+      <div class="list">
+        <button class="item active" aria-selected="true">
+          <div class="head"><span class="badge" style="--c:var(--node-standard)">国家标准</span><span class="label">GB/T 1.1-2020</span></div>
+          <div class="sub">标准化工作导则 · 第1部分：标准化文件的结构和起草规则</div>
+        </button>
+        <button class="item is-hover">
+          <div class="head"><span class="badge" style="--c:var(--node-organization)">机构</span><span class="label">国家标准化管理委员会</span></div>
+          <div class="sub">主管机构</div>
+        </button>
+        <button class="item">
+          <div class="head"><span class="badge" style="--c:var(--node-draft-unit)">起草单位</span><span class="label">中国电子技术标准化研究院</span></div>
+          <div class="sub">起草单位 · 归口单位</div>
+        </button>
+      </div>
+      <p class="note">选中：<code>--accent-soft</code> 底 + <code>--accent-strong</code> 文字（9.11:1），无 border。</p>
+    </section>
+
+    <!-- 井 + callout -->
+    <section class="card">
+      <h2>静态内嵌井（不放大控件）</h2>
+      <ul class="callout">
+        <li><kbd>单击</kbd><span><b>查看属性</b>与关联关系</span></li>
+        <li><kbd>双击</kbd><span><b>展开 / 合并</b>其邻居</span></li>
+        <li><kbd>拖拽</kbd><span>节点时<b>邻居同步跟随</b></span></li>
+      </ul>
+      <div class="divider"></div>
+      <div class="row" style="gap:var(--sp-3)">
+        <span class="row" style="gap:6px"><span class="dot" style="--c:var(--node-standard)"></span>国家标准</span>
+        <span class="row" style="gap:6px"><span class="dot" style="--c:var(--node-organization)"></span>机构</span>
+        <span class="row" style="gap:6px"><span class="dot" style="--c:var(--node-ics)"></span>ICS 分类</span>
+      </div>
+      <p class="note">井 = <code>--surface-2</code>（ΔL* 2.8）；井内不放交互控件（键帽除外）。</p>
+    </section>
+
+    <!-- 浮层 -->
+    <section class="card wide">
+      <h2>浮起层 · 阴影只给真正浮起的元素</h2>
+      <div class="canvas-demo">
+        <div class="toast">已切换至推荐性数据集</div>
+        <div class="tooltip">
+          <span class="badge" style="--c:var(--node-standard)">国家标准</span>
+          <div class="t-label">GB/T 1.1-2020</div>
+          <div class="t-sub">标准化工作导则 · 第1部分</div>
+        </div>
+        <div class="dock" role="group" aria-label="拖拽跟随">
+          <span class="dock-label">拖拽跟随</span>
+          <div class="seg">
+            <button type="button" class="active">一阶邻居</button>
+            <button type="button">全部可见</button>
+            <button type="button">关闭</button>
+          </div>
+        </div>
+      </div>
+      <p class="note"><span class="tag">--shadow-2</span>dock / tooltip / toast / hint；静态卡片与顶栏无阴影。</p>
+    </section>
+
+    <!-- 对比 -->
+    <section class="card wide">
+      <h2>v1（现状）vs v2：同样的内容，去掉「边框套边框」</h2>
+      <div class="compare">
+        <div class="pane v1">
+          <h3>v1 · 每条控件边界 3:1，容器内再套控件</h3>
+          <div class="box">
+            <div class="row" style="gap:var(--sp-2)">
+              <input class="field" placeholder="搜索" style="flex:1;min-width:0" aria-label="v1 搜索">
+              <button class="btn primary sm">搜索</button>
+            </div>
+            <div class="seg full" style="margin-top:var(--sp-2)">
+              <button type="button" class="active">机构 × ICS 领域</button>
+              <button type="button">机构协作网络</button>
+            </div>
+          </div>
+          <div class="box">
+            <div class="row" style="gap:var(--sp-1)">
+              <button class="chip"><span class="dot" style="--c:var(--node-organization)"></span>工信部</button>
+              <button class="chip"><span class="dot" style="--c:var(--node-ics)"></span>农业</button>
+            </div>
+          </div>
+        </div>
+        <div class="pane">
+          <h3>v2 · 容器 0 边框，控件只靠填充与色调</h3>
+          <div class="box">
+            <div class="row" style="gap:var(--sp-2)">
+              <input class="field" placeholder="搜索" style="flex:1;min-width:0" aria-label="v2 搜索">
+              <button class="btn primary sm">搜索</button>
+            </div>
+            <div class="seg full" style="margin-top:var(--sp-2)">
+              <button type="button" class="active">机构 × ICS 领域</button>
+              <button type="button">机构协作网络</button>
+            </div>
+          </div>
+          <div class="box">
+            <div class="row" style="gap:var(--sp-1)">
+              <button class="chip"><span class="dot" style="--c:var(--node-organization)"></span>工信部</button>
+              <button class="chip"><span class="dot" style="--c:var(--node-ics)"></span>农业</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="budget">
+        <div><b>0</b><span>容器边框（v1：每张卡片 1 条 + 控件 1 条）</span></div>
+        <div><b>2</b><span>线强度：≤1.5:1 装饰 / ≥3:1 承重</span></div>
+        <div><b>1</b><span>每个区域的强调块上限</span></div>
+        <div><b>4</b><span>表面阶：bg → ctl → surface-2 → surface</span></div>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var l = document.getElementById("tLight");
+  var d = document.getElementById("tDark");
+  function set(theme) {
+    root.setAttribute("data-theme", theme);
+    l.setAttribute("aria-pressed", String(theme === "light"));
+    d.setAttribute("aria-pressed", String(theme === "dark"));
+  }
+  l.addEventListener("click", function () { set("light"); });
+  d.addEventListener("click", function () { set("dark"); });
+})();
+</script>
+</body>
+</html>

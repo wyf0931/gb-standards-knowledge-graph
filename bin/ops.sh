@@ -8,7 +8,8 @@ cd "$ROOT"   # 保证 uv run 能找到 pyproject.toml
 RUN_DIR="$ROOT/.run"
 PID_FILE="$RUN_DIR/ops.pid"
 STATE_FILE="$RUN_DIR/ops.state"
-LOG_FILE="$ROOT/serve.log"
+LOG_DIR="$ROOT/logs"
+LOG_FILE="$LOG_DIR/serve.log"
 
 DEFAULT_HOST="127.0.0.1"
 DEFAULT_PORT="8765"
@@ -215,7 +216,7 @@ cmd_start() {
     die "端口 $port 已被占用${other:+（PID $other）}，请换端口: bin/ops.sh start -p <PORT>"
   fi
 
-  mkdir -p "$RUN_DIR"
+  mkdir -p "$RUN_DIR" "$LOG_DIR"
   {
     echo ""
     echo "===== $(date '+%Y-%m-%d %H:%M:%S') ops.sh start (host=$host port=$port dataset=$dataset open=$open_flag) ====="

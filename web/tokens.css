@@ -1,0 +1,181 @@
+/* ============================================================================
+   国家标准知识图谱 — 设计令牌层 v2「色块优先 / Tonal Surfaces」
+   规范：docs/DESIGN.md（本文件为附录 A.1）
+   规则：颜色只在本文件定义；light / dark 成对；只写 #hex / rgba()
+         （tests/contrast_audit.py 只解析这两种格式）。
+   加载顺序：tokens.css → ui.css → style.css
+   ========================================================================== */
+
+:root,
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  /* 表面阶（严格单调：surface > surface-2 > ctl-bg > bg） */
+  --bg: #e9edf3;
+  --surface: #ffffff;
+  --surface-2: #f5f7fa;
+  --ctl-bg: #e9eef5;
+  --ctl-bg-hover: #dfe6ef;
+  --ctl-bg-on-page: #ffffff;
+  --ctl-active-bg: #ffffff;
+  --canvas: #f8fafc;
+  --canvas-2: #e6edf5;
+
+  /* 线：只有 3 种 */
+  --line-decor: #dfe5ee;
+  --line-inset: rgba(16, 24, 40, 0.10);
+  --line-strong: #71829a;
+
+  /* 文字 */
+  --text: #101828;
+  --text-strong: #0b1220;
+  --text-muted: #4f6079;
+  --text-subtle: #57687f;
+  --text-inverse: #f8fafc;
+
+  /* 强调 / 语义 */
+  --accent: #1c4fd6;
+  --accent-hover: #1740b4;
+  --accent-strong: #123a86;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(28, 79, 214, 0.10);
+  --accent-soft-hover: rgba(28, 79, 214, 0.14);
+  --accent-ring: rgba(28, 79, 214, 0.22);
+  --success: #047857;
+  --success-soft: rgba(4, 120, 87, 0.10);
+  --warn: #b45309;
+  --warn-soft: rgba(180, 83, 9, 0.10);
+  --danger: #b3261e;
+  --danger-soft: rgba(179, 38, 30, 0.10);
+  --focus: #1c4fd6;
+
+  /* 节点类型色（Cytoscape 运行时读取，令牌名不可改） */
+  --node-standard: #1d4ed8;
+  --node-organization: #b45309;
+  --node-draft-unit: #047857;
+  --node-person: #6d28d9;
+  --node-ics: #0e7490;
+  --node-border: rgba(11, 18, 32, 0.48);
+  --node-label: #101828;
+  --selection-ring: #0b1220;
+
+  /* 边色（Cytoscape 运行时读取） */
+  --edge-standard: #64748b;
+  --edge-administered-by: #b45309;
+  --edge-overseen-by: #c2410c;
+  --edge-drafted-by-unit: #047857;
+  --edge-drafted-by-person: #7e22ce;
+  --edge-classified-as: #0e7490;
+  --edge-ics-child-of: #64748b;
+  --edge-org-ics: #0369a1;
+  --edge-org-org: #be185d;
+  --edge-label: #475569;
+
+  /* 阴影：只给浮起层 */
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.10), 0 1px 1px rgba(16, 24, 40, 0.04);
+  --shadow-2: 0 8px 24px rgba(16, 24, 40, 0.12), 0 2px 6px rgba(16, 24, 40, 0.06);
+  --scroll-thumb: rgba(16, 24, 40, 0.16);
+
+  /* 间距（4/8 网格） */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* 字号 / 行高（CJK 字距一律 0） */
+  --fs-display: 17px;
+  --fs-title: 15px;
+  --fs-body: 13.5px;
+  --fs-sm: 12.5px;
+  --fs-xs: 12px;
+  --fs-2xs: 11px;
+  --lh-body: 1.55;
+  --lh-tight: 1.2;
+
+  /* 控件尺寸 */
+  --ctl-h: 34px;
+  --ctl-h-sm: 28px;
+
+  /* 画布标签 / 浮层尺寸（契约） */
+  --edge-label-fs: 12px;
+  --node-label-fs: 12px;
+  --dock-clearance: 68px;
+  --drawer-w: 288px;
+
+  /* 圆角 / 动效 */
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+  --dur-fast: 120ms;
+  --dur: 180ms;
+  --dur-panel: 240ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #0b1220;
+  --surface: #111a2b;
+  --surface-2: #172234;
+  --ctl-bg: #1c2844;
+  --ctl-bg-hover: #223050;
+  --ctl-bg-on-page: #1c2844;
+  --ctl-active-bg: #233255;
+  --canvas: #14203a;
+  --canvas-2: #0e1729;
+
+  --line-decor: #263146;
+  --line-inset: rgba(233, 239, 249, 0.12);
+  --line-strong: #6a7d9c;
+
+  --text: #e9eff9;
+  --text-strong: #ffffff;
+  --text-muted: #a6b4c9;
+  --text-subtle: #93a3ba;
+  --text-inverse: #071426;
+
+  --accent: #6aa9ff;
+  --accent-hover: #8bbdff;
+  --accent-strong: #a8cdff;
+  --accent-contrast: #071426;
+  --accent-soft: rgba(106, 169, 255, 0.16);
+  --accent-soft-hover: rgba(106, 169, 255, 0.22);
+  --accent-ring: rgba(106, 169, 255, 0.30);
+  --success: #3ddc97;
+  --success-soft: rgba(61, 220, 151, 0.12);
+  --warn: #f0b03f;
+  --warn-soft: rgba(240, 176, 63, 0.12);
+  --danger: #ff8a80;
+  --danger-soft: rgba(255, 138, 128, 0.14);
+  --focus: #8ab4ff;
+
+  --node-standard: #6aa9ff;
+  --node-organization: #f0b03f;
+  --node-draft-unit: #3ddc97;
+  --node-person: #b49cff;
+  --node-ics: #35d4e6;
+  --node-border: rgba(233, 239, 249, 0.42);
+  --node-label: #e9eff9;
+  --selection-ring: #ffffff;
+
+  --edge-standard: #94a3b8;
+  --edge-administered-by: #fbbf24;
+  --edge-overseen-by: #fb923c;
+  --edge-drafted-by-unit: #34d399;
+  --edge-drafted-by-person: #c084fc;
+  --edge-classified-as: #22d3ee;
+  --edge-ics-child-of: #94a3b8;
+  --edge-org-ics: #38bdf8;
+  --edge-org-org: #f472b6;
+  --edge-label: #cbd5e1;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.45), 0 1px 1px rgba(0, 0, 0, 0.25);
+  --shadow-2: 0 10px 28px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.40);
+  --scroll-thumb: rgba(233, 239, 249, 0.13);
+}

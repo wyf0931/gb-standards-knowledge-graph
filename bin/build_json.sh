@@ -3,13 +3,14 @@
 # 各数据集完全独立，不做跨数据集合并。
 #
 # 用法:
-#   ./build_json.sh                       # 默认 compulsory
-#   ./build_json.sh --dataset recommended
-#   ./build_json.sh --dataset guidance
-#   ./build_json.sh [--dataset X] [输出文件]
+#   bin/build_json.sh                       # 默认 compulsory
+#   bin/build_json.sh --dataset recommended
+#   bin/build_json.sh --dataset guidance
+#   bin/build_json.sh [--dataset X] [输出文件]
+#   数据集可选: compulsory / recommended / guidance / plan
 set -euo pipefail
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 dataset="compulsory"
 out=""
@@ -33,19 +34,23 @@ done
 
 case "$dataset" in
   compulsory)
-    pages_dir="data/pages"
-    default_out="data/gb_compulsory_current_all.json"
+    pages_dir="data/compulsory/pages"
+    default_out="data/compulsory/gb_compulsory_current_all.json"
     ;;
   recommended)
-    pages_dir="data_recommended/pages"
-    default_out="data_recommended/gb_recommended_current_all.json"
+    pages_dir="data/recommended/pages"
+    default_out="data/recommended/gb_recommended_current_all.json"
     ;;
   guidance)
-    pages_dir="data_guidance/pages"
-    default_out="data_guidance/gb_guidance_current_all.json"
+    pages_dir="data/guidance/pages"
+    default_out="data/guidance/gb_guidance_current_all.json"
+    ;;
+  plan)
+    pages_dir="data/plan/pages"
+    default_out="data/plan/gb_plan_all.json"
     ;;
   *)
-    echo "错误：未知数据集 '$dataset'（可选：compulsory / recommended / guidance）" >&2
+    echo "错误：未知数据集 '$dataset'（可选：compulsory / recommended / guidance / plan）" >&2
     exit 1
     ;;
 esac

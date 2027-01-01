@@ -15,26 +15,32 @@ __pycache__/
 *.py[cod]
 .ruff_cache/
 .pytest_cache/
+.uv-cache/
+.uvcache/
 
 # ---------- 系统文件 ----------
 .DS_Store
 Thumbs.db
 
-# ---------- 运行日志 ----------
-logs/
-logs_recommended/
-logs_guidance/
+# ---------- 运行日志（可由脚本重跑重建；目录说明见 logs/README.md） ----------
+logs/*
+!logs/README.md
 *.log
 
-# ---------- 数据产物（体积大，可由脚本重建） ----------
-data/
-data_recommended/
-data_guidance/
-iso_deliverables_metadata.csv
-iso_deliverables_metadata.jsonl
+# ---------- 数据产物（体积大，可由脚本重建；目录说明见 data/README.md） ----------
+data/*
+!data/README.md
 *.sqlite
 *.sqlite.tmp
 *.db
 
-# ---------- ops.sh 运行时状态 ----------
+# ---------- 分析产物（可由 mining.report 重跑重建） ----------
+analysis/*.json
+
+# ---------- 运行时状态 / 本地脚手架 ----------
 .run/
+.qa-tmp/
+.omatelier/
+
+# ---------- 第三方调研原始素材（版权归各厂商，仅本地留存，不入库） ----------
+docs/research/ui-philosophy/raw/

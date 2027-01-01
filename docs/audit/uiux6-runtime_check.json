@@ -1,0 +1,279 @@
+{
+  "url": "http://127.0.0.1:8765/",
+  "steps": [
+    {
+      "name": "首屏（默认亮色）",
+      "theme": "light",
+      "bodyBg": "rgb(233, 237, 243)",
+      "bodyColor": "rgb(16, 24, 40)",
+      "canvasBg": "#f8fafc",
+      "surface": "#ffffff",
+      "accent": "#1c4fd6",
+      "nodeCount": 111,
+      "edgeCount": 131,
+      "cyNodeFill": "rgb(180,83,9)",
+      "cyLabelColor": "rgb(16,24,40)",
+      "togglePressed": "false",
+      "toggleLabel": "切换深色主题",
+      "storedTheme": null
+    },
+    {
+      "name": "切换深色后",
+      "theme": "dark",
+      "bodyBg": "rgb(11, 18, 32)",
+      "canvasBg": "#14203a",
+      "accent": "#6aa9ff",
+      "cyNodeFill": "rgb(240,176,63)",
+      "togglePressed": "true",
+      "toggleLabel": "切换亮色主题",
+      "storedTheme": "dark"
+    },
+    {
+      "name": "1440×900 布局与画布排版",
+      "hint": {
+        "x1": 505,
+        "y1": 751,
+        "x2": 891,
+        "y2": 816,
+        "w": 386,
+        "h": 65
+      },
+      "dock": {
+        "x1": 328,
+        "y1": 840,
+        "x2": 588,
+        "y2": 884,
+        "w": 260,
+        "h": 44
+      },
+      "toolbar": {
+        "x1": 1034,
+        "y1": 82,
+        "x2": 1068,
+        "y2": 154,
+        "w": 34,
+        "h": 72
+      },
+      "hintDockOverlap": false,
+      "hintToolbarOverlap": false,
+      "canvas": {
+        "x1": 312,
+        "y1": 66,
+        "x2": 1084,
+        "y2": 900,
+        "w": 772,
+        "h": 834
+      },
+      "leftPanelW": {
+        "x1": 0,
+        "y1": 66,
+        "x2": 312,
+        "y2": 900,
+        "w": 312,
+        "h": 834
+      },
+      "rightPanelW": {
+        "x1": 1084,
+        "y1": 66,
+        "x2": 1440,
+        "y2": 900,
+        "w": 356,
+        "h": 834
+      },
+      "cyNodeFontSize": "12px",
+      "cyEdgeFontSize": "12px",
+      "labeledEdges": 131,
+      "totalEdges": 131,
+      "zoom": 0.632,
+      "cyMinZoom": 0.1,
+      "cyMaxZoom": 4,
+      "bodyFontSize": "13.5px",
+      "panelTitleFontSize": "10.5px"
+    },
+    {
+      "name": "1440×900 顶栏几何",
+      "visibleChildren": [
+        ".brand",
+        ".dataset-tabs",
+        ".topbar-right",
+        ".theme-toggle",
+        ".stats"
+      ],
+      "overlaps": [],
+      "topbarHeight": 66,
+      "topbarOverflowX": false,
+      "toggleTop": 15,
+      "statsTop": 15,
+      "toggleStatsTopDelta": 0,
+      "docScrollWidth": 1440,
+      "docClientWidth": 1440,
+      "drawerBtnBoxHeights": [
+        0,
+        0
+      ],
+      "drawerBtnClientHeights": [
+        0,
+        0
+      ],
+      "drawerBtnVisible": 0
+    },
+    {
+      "name": "拖拽·一阶邻居（无选中）",
+      "nodeDelta": [
+        179.76,
+        89.88
+      ],
+      "followerDelta": [
+        179.76,
+        89.88
+      ],
+      "selected": [],
+      "draggingClassLeft": 0,
+      "session": "null"
+    },
+    {
+      "name": "拖拽·关闭",
+      "nodeDelta": [
+        179.76,
+        89.88
+      ],
+      "followerDelta": [
+        0,
+        0
+      ],
+      "selected": [],
+      "draggingClassLeft": 0,
+      "session": "null"
+    },
+    {
+      "name": "拖拽·全部可见",
+      "nodeDelta": [
+        179.76,
+        89.88
+      ],
+      "followerDelta": [
+        179.76,
+        89.88
+      ],
+      "selected": [],
+      "draggingClassLeft": 0,
+      "session": "null"
+    },
+    {
+      "name": "拖拽·一阶邻居（邻居已选中）",
+      "nodeDelta": [
+        179.76,
+        89.88
+      ],
+      "followerDelta": [
+        0,
+        0
+      ],
+      "selected": [
+        "ics:43"
+      ],
+      "draggingClassLeft": 0,
+      "session": "null"
+    },
+    {
+      "name": "拖拽·一阶邻居（被拖节点与邻居均选中）",
+      "nodeDelta": [
+        181.72,
+        90.86
+      ],
+      "followerDelta": [
+        181.72,
+        90.86
+      ],
+      "selected": [
+        "org:工业和信息化部",
+        "ics:43"
+      ],
+      "draggingClassLeft": 0,
+      "session": "null"
+    },
+    {
+      "name": "390×844 窄屏布局",
+      "viewport": [
+        390,
+        844
+      ],
+      "topbar": {
+        "w": 390,
+        "h": 100,
+        "display": "flex",
+        "x": 0
+      },
+      "left": {
+        "w": 288,
+        "h": 744,
+        "display": "flex",
+        "x": -291
+      },
+      "right": {
+        "w": 288,
+        "h": 744,
+        "display": "flex",
+        "x": 393
+      },
+      "canvas": {
+        "w": 390,
+        "h": 744,
+        "display": "block",
+        "x": 0
+      },
+      "detailEmptyVisible": "block",
+      "topbarOverflow": false,
+      "horizontalOverflow": false
+    },
+    {
+      "name": "390×844 顶栏几何",
+      "visibleChildren": [
+        ".brand",
+        ".dataset-tabs",
+        ".topbar-right",
+        ".drawer-toggles",
+        ".theme-toggle"
+      ],
+      "overlaps": [],
+      "topbarHeight": 100,
+      "topbarOverflowX": false,
+      "toggleTop": 11,
+      "statsTop": null,
+      "toggleStatsTopDelta": null,
+      "docScrollWidth": 390,
+      "docClientWidth": 390,
+      "drawerBtnBoxHeights": [
+        36,
+        36
+      ],
+      "drawerBtnClientHeights": [
+        34,
+        34
+      ],
+      "drawerBtnVisible": 2
+    }
+  ],
+  "checks": {
+    "topbarToggleWrapped": false,
+    "topbarOverlaps": [],
+    "narrowHorizontalOverflow": false,
+    "narrowDrawerBtnWrapped": false,
+    "detail": {
+      "wideTopbarHeight": 66,
+      "wideTopbarOverflowX": false,
+      "wideToggleStatsTopDelta": 0,
+      "wideOverlaps": [],
+      "narrowOverlaps": [],
+      "narrowTopbarHeight": 100,
+      "narrowTopbarOverflowX": false,
+      "narrowDocScrollWidth": 390,
+      "narrowDocClientWidth": 390,
+      "narrowDrawerBtnClientHeights": [
+        34,
+        34
+      ]
+    }
+  },
+  "ok": true
+}

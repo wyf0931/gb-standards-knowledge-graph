@@ -307,7 +307,7 @@ docs/
 - 需要抽取的实体/字段：【机构字段、单位字段（需拆分隔符）、人员字段（若是 JSON 姓名->稳定ID，用 ID 去重并处理同名）、层级分类字段】。
 
 【技术栈约定（默认不换，除非有明确理由）】
-1. 存储：SQLite 属性图，单文件 `data/graph.sqlite`，三张表：
+1. 存储：SQLite 属性图，单文件 `data/compulsory/graph.sqlite`，三张表：
    nodes(id TEXT PK, type, label, props JSON) / edges(src, dst, type, props JSON, PK(src,dst,type)) / meta(key, value)
    - 节点/边类型固定枚举；节点 id 带类型前缀（如 `std:`、`person:`、`ics:`）。
    - JSON 属性存 props；批量写完再建索引；写临时库后原子替换。

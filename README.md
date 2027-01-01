@@ -9,12 +9,12 @@
 本项目包含三部分：
 
 1. 抓取全国标准信息公共服务平台「强制性 / 现行」全部 1,971 条国家标准（`fetch_gb.py`）
-2. 用 jq 合并去重为全量 JSON / CSV（`build_json.sh`）
-3. 从 JSON 构建轻量级图数据库 `data/graph.sqlite`，并提供交互式网页探索（`build_graph.py` + `serve.py` + Cytoscape.js）
+2. 用 jq 合并去重为全量 JSON / CSV（`bin/build_json.sh`）
+3. 从 JSON 构建轻量级图数据库 `data/compulsory/graph.sqlite`，并提供交互式网页探索（`build_graph.py` + `serve.py` + Cytoscape.js）
 
 ## 快速开始
 
-仓库只含代码与文档（`data*/`、`*.sqlite`、`logs*/` 等体积大且可由脚本重建的产物已在 `.gitignore` 排除）。从零重建只需四步：
+仓库只含代码与文档（`data/`、`logs/`、`analysis/*.json`、`*.sqlite` 等体积大且可由脚本重建的产物已在 `.gitignore` 排除）。从零重建只需四步：
 
 ```bash
 git clone https://github.com/wyf0931/gb-standards-knowledge-graph.git
@@ -22,14 +22,14 @@ cd gb-standards-knowledge-graph
 uv sync          # 按 uv.lock 创建 .venv；Python 3.13 由 .python-version 锁定，缺失时自动下载
 
 env -u http_proxy -u https_proxy -u all_proxy uv run python fetch_gb.py   # 1. 抓取（~20 页）
-./build_json.sh                                                           # 2. jq 合并去重
+./bin/build_json.sh                                                           # 2. jq 合并去重
 uv run python build_graph.py                                              # 3. 建 SQLite 属性图
 uv run python serve.py --open                                             # 4. 打开 http://127.0.0.1:8765
 ```
 
 > 未安装 uv：`brew install uv` 或 `curl -LsSf https://astral.sh/uv/install.sh | sh`；也可退回 pip：
 > `python3.13 -m venv .venv && .venv/bin/pip install -r requirements.txt`，再把上文的 `uv run python` 换成 `.venv/bin/python`。
-> 推荐性（46,036 条）与指导性技术文件（943 条）把 `--dataset` 换成 `recommended` / `guidance` 即可。
+> 推荐性（46,036 条）、指导性技术文件（943 条）、国家标准计划（77,814 条）把 `--dataset` 换成 `recommended` / `guidance` / `plan` 即可。计划数据集（平台的 `tid=1` 页签）说明见 `docs/datasets/plan.md`。
 
 ## 1. 抓取与整理
 
@@ -39,13 +39,20 @@ uv run python serve.py --open                                             # 4. �
 
 | `--dataset` | 检⁠索⁠类⁠型 | 分页目录 | 日志目录 | 全量 JSON | 条数 |
 |---|---|---|---|---|---:|
-| `compulsory`（默认） | 强⁠制⁠性⁠ /⁠ 现⁠行 | `data/pages/` | `logs/` | `data/gb_compulsory_current_all.json` | 1,971 |
-| `recommended` | 推⁠荐⁠性⁠ /⁠ 现⁠行 | `data_recommended/pages/` | `logs_recommended/` | `data_recommended/gb_recommended_current_all.json` | 46,036 |
-| `guidance` | 指⁠导⁠性⁠技⁠术⁠文⁠件⁠ /⁠ 现⁠行 | `data_guidance/pages/` | `logs_guidance/` | `data_guidance/gb_guidance_current_all.json` | 943 |
+| `compulsory`（默认） | 强⁠制⁠性⁠ /⁠ 现⁠行 | `data/compulsory/pages/` | `logs/compulsory/` | `data/compulsory/gb_compulsory_current_all.json` | 1,971 |
+| `recommended` | 推⁠荐⁠性⁠ /⁠ 现⁠行 | `data/recommended/pages/` | `logs/recommended/` | `data/recommended/gb_recommended_current_all.json` | 46,036 |
+| `guidance` | 指⁠导⁠性⁠技⁠术⁠文⁠件⁠ /⁠ 现⁠行 | `data/guidance/pages/` | `logs/guidance/` | `data/guidance/gb_guidance_current_all.json` | 943 |
+| `plan` | 国⁠家⁠标⁠准⁠计⁠划（全⁠部⁠状⁠态） | `data/plan/pages/` | `logs/plan/` | `data/plan/gb_plan_all.json` | 77,814 |
 
 ```bash
 uv run python fetch_gb.py --dataset guidance
-./build_json.sh --dataset guidance
+./bin/build_json.sh --dataset guidance
+
+# 国家标准计划（tid=1，无类型/状态过滤）：独立目录 data/plan/，不与上面三套合并
+env -u http_proxy -u https_proxy -u all_proxy \
+  uv run python fetch_gb.py --dataset plan --page-size 100 --workers 2 --min-interval 1.2 --jitter 0.3
+./bin/build_json.sh --dataset plan
+uv run python export_plan.py        # -> data/plan/gb_plan_all.csv + manifest.json + docs/datasets/plan-qa.md
 ```
 
 > 本机若开着代理（`http_proxy`/`https_proxy`），`std.samr.gov.cn` 的 TLS 握手会被中断（SSL_ERROR_SYSCALL）。
@@ -73,40 +80,40 @@ uv run python fetch_gb.py
 ```
 
 - 接口 `total=1971`，默认 `pageSize=100`（接口实测支持），共 20 页。
-- 每页保存为 JSONL：`data/pages/page_0001.jsonl` ... `page_0020.jsonl`。
+- 每页保存为 JSONL：`data/compulsory/pages/page_0001.jsonl` ... `page_0020.jsonl`。
 - 默认并发 3，全局最小请求间隔 0.5s + 随机抖动；单页失败自动重试（默认 5 次，指数退避）。
-- 失败页记录：`logs/failed_pages.json`、`logs/fetch_errors.jsonl`、`logs/fetch.log`。
+- 失败页记录：`logs/compulsory/failed_pages.json`、`logs/compulsory/fetch_errors.jsonl`、`logs/compulsory/fetch.log`。
 - 断点续跑：重跑自动跳过完整页；`--only-failed` 仅重试失败页；`--refresh` 全部重抓。
 
 ### 合并 JSON / 导出 CSV
 
 ```bash
-./build_json.sh
-# 输出 data/gb_compulsory_current_all.json（1971 条唯一标准）
+./bin/build_json.sh
+# 输出 data/compulsory/gb_compulsory_current_all.json（1971 条唯一标准）
 
 jq -r '
   ["STD_CODE3","C_C_NAME","ISSUE_DATE","ACT_DATE","CD_NAME","STD_TYPE","ICS_NAME1_FULL"],
   (.[] | [.STD_CODE3, .C_C_NAME, .ISSUE_DATE, .ACT_DATE, .CD_NAME, .STD_TYPE, .ICS_NAME1_FULL])
   | @csv
-' data/gb_compulsory_current_all.json > data/gb_compulsory_current_all.csv
+' data/compulsory/gb_compulsory_current_all.json > data/compulsory/gb_compulsory_current_all.csv
 ```
 
 其他数据集同构导出（CSV 与各自的 JSON 同目录）：
 
 ```bash
-# 推荐性 -> data_recommended/gb_recommended_current_all.csv（46,036 行）
+# 推荐性 -> data/recommended/gb_recommended_current_all.csv（46,036 行）
 jq -r '
   ["STD_CODE3","C_C_NAME","ISSUE_DATE","ACT_DATE","CD_NAME","STD_TYPE","ICS_NAME1_FULL"],
   (.[] | [.STD_CODE3, .C_C_NAME, .ISSUE_DATE, .ACT_DATE, .CD_NAME, .STD_TYPE, .ICS_NAME1_FULL])
   | @csv
-' data_recommended/gb_recommended_current_all.json > data_recommended/gb_recommended_current_all.csv
+' data/recommended/gb_recommended_current_all.json > data/recommended/gb_recommended_current_all.csv
 
-# 指导性技术文件 -> data_guidance/gb_guidance_current_all.csv（943 行）
+# 指导性技术文件 -> data/guidance/gb_guidance_current_all.csv（943 行）
 jq -r '
   ["STD_CODE3","C_C_NAME","ISSUE_DATE","ACT_DATE","CD_NAME","STD_TYPE","ICS_NAME1_FULL"],
   (.[] | [.STD_CODE3, .C_C_NAME, .ISSUE_DATE, .ACT_DATE, .CD_NAME, .STD_TYPE, .ICS_NAME1_FULL])
   | @csv
-' data_guidance/gb_guidance_current_all.json > data_guidance/gb_guidance_current_all.csv
+' data/guidance/gb_guidance_current_all.json > data/guidance/gb_guidance_current_all.csv
 ```
 
 ## 2. 图数据库设计（SQLite 属性图）
@@ -164,9 +171,9 @@ meta(key TEXT PRIMARY KEY, value JSON)
 
 | `--dataset` | 源 JSON | 输出 SQLite | 节点数 | 边数 |
 |---|---|---|---:|---:|
-| `compulsory`（默认） | `data/gb_compulsory_current_all.json` | `data/graph.sqlite` | 24,956 | 40,053 |
-| `recommended` | `data_recommended/gb_recommended_current_all.json` | `data_recommended/graph.sqlite` | 372,771 | 995,560 |
-| `guidance` | `data_guidance/gb_guidance_current_all.json` | `data_guidance/graph.sqlite` | 19,168 | 31,432 |
+| `compulsory`（默认） | `data/compulsory/gb_compulsory_current_all.json` | `data/compulsory/graph.sqlite` | 24,956 | 40,053 |
+| `recommended` | `data/recommended/gb_recommended_current_all.json` | `data/recommended/graph.sqlite` | 372,771 | 995,560 |
+| `guidance` | `data/guidance/gb_guidance_current_all.json` | `data/guidance/graph.sqlite` | 19,168 | 31,432 |
 
 ```bash
 uv run python build_graph.py                       # compulsory
@@ -223,7 +230,7 @@ uv run python serve.py --port 9000 --open
 
 ### 运维脚本 `bin/ops.sh`
 
-日常启停推荐用 `bin/ops.sh`（后台运行 + 健康检查 + PID 管理，日志追加到 `serve.log`）：
+日常启停推荐用 `bin/ops.sh`（后台运行 + 健康检查 + PID 管理，日志追加到 `logs/serve.log`）：
 
 ```bash
 bin/ops.sh start                                  # 后台启动（默认 127.0.0.1:8765，compulsory）
@@ -276,31 +283,43 @@ bin/ops.sh stop                                   # 停止并等待端口释放
 ## 文件结构
 
 ```
-pyproject.toml              项目元数据与依赖声明（uv 的单一事实源）
-uv.lock                     依赖锁定文件（含哈希，保证可复现）
-.python-version             锁定 Python 3.13
-requirements.txt            由 pyproject 导出的 pip 兼容清单（无 uv 时使用）
 bin/ops.sh                  服务运维脚本 start/stop/status/restart
+bin/build_json.sh           jq 合并去重（按数据集）
 fetch_gb.py                 抓取页数据（curl_cffi，支持 --dataset）
-build_json.sh               jq 合并去重（按数据集）
 build_graph.py              JSON -> SQLite 属性图（支持 --dataset）
+export_plan.py              plan 数据集后处理（CSV + manifest + 核验报告）
 serve.py                    本地 HTTP 服务与图查询 API（支持 --dataset 与网页切换）
+kg_core.py                 只读查询核心（SSOT，供 serve / CLI / MCP 共用）
+kg_cli.py                   命令行入口（9 子命令）
+mcp_server.py               MCP stdio server（8 工具）
+mining/                     数据挖掘管线（queries.py + report.py）
+scripts/                    一次性 / 独立复核脚本（probe_caps.py、verify_plan.py）
+tests/                      单元测试 + 对比度审计 + 运行时探针
 web/index.html              网页
-web/style.css               样式
+web/tokens.css              设计令牌（唯一事实源，亮/暗成对）
+web/ui.css                  组件库（ui- 前缀）
+web/style.css               应用外壳布局
 web/app.js                  Cytoscape 交互逻辑
 web/vendor/cytoscape.min.js 本地 Cytoscape.js（3.30.4）
-data/gb_compulsory_current_all.json  全量标准 JSON
-data/gb_compulsory_current_all.csv   导出 CSV
-data/pages/                 分页 JSONL + meta.json（强制性）
-data_recommended/           推荐性数据集（pages/ + 全量 JSON + CSV + graph.sqlite）
-data_guidance/              指导性技术文件数据集（pages/ + 全量 JSON + CSV + graph.sqlite）
-logs_recommended/           推荐性抓取日志
-logs_guidance/              指导性技术文件抓取日志
-data/graph.sqlite           图数据库
-logs/                       抓取日志与失败页
-docs/knowledge-graph-sqlite-notes.md  技术方案与复现笔记（含 Agent Prompt）
-docs/screenshot-overview.png  网页截图：机构 × ICS 领域全景
-docs/screenshot-node.png      网页截图：标准节点邻居子图
+
+data/<dataset>/             数据集产物（gitignore）：
+  compulsory/  recommended/  guidance/   pages/ + 全量 JSON + CSV + graph.sqlite
+  plan/                                 pages/ + 全量 JSON + CSV + manifest.json
+  raw/iso/                              外部参照原始数据（一次性导出）
+logs/<dataset>/             抓取日志：fetch.log / failed_pages.json / fetch_errors.jsonl
+logs/serve.log              服务输出（bin/ops.sh 启动）
+logs/qa/                    QA 核验证据
+analysis/                   挖掘原始结果 JSON（可重建）
+
+docs/                       全部文档
+  BUSINESS_INSIGHTS.md      商业价值洞察报告
+  DESIGN.md                 设计规范（v2，唯一事实源）
+  MCP_CLI.md                CLI / MCP 对外能力说明
+  DECISIONS.md              架构决策记录（ADR）
+  datasets/plan.md          plan 数据集说明与核验
+  qa/QA_REPORT*.md          QA 验收报告
+  audit/                    审计截图与运行时 JSON
+  research/                 UI 调研与原始素材
 ```
 
 ## 说明

@@ -2,24 +2,27 @@
 
 /* 国家标准知识图谱前端：Cytoscape.js + 本地 SQLite 图 API */
 
+/* 颜色一律引用 CSS 设计令牌（web/tokens.css 的 :root[data-theme]），
+   切换主题时令牌变化，DOM 与 Cytoscape 画布同步更新，组件内无硬编码色值。 */
 const TYPE_META = {
-  standard: { label: "国家标准", color: "#3b82f6", shapeClass: "" },
-  organization: { label: "机构（主管/归口）", color: "#f59e0b", shapeClass: "legend-shape-hexagon" },
-  draft_unit: { label: "起草单位", color: "#10b981", shapeClass: "" },
-  person: { label: "起草人", color: "#a78bfa", shapeClass: "" },
-  ics: { label: "ICS 分类", color: "#06b6d4", shapeClass: "legend-shape-diamond" },
+  standard: { label: "国家标准", color: "var(--node-standard)", shapeClass: "" },
+  organization: { label: "机构（主管/归口）", color: "var(--node-organization)", shapeClass: "legend-shape-hexagon" },
+  draft_unit: { label: "起草单位", color: "var(--node-draft-unit)", shapeClass: "" },
+  person: { label: "起草人", color: "var(--node-person)", shapeClass: "" },
+  ics: { label: "ICS 分类", color: "var(--node-ics)", shapeClass: "legend-shape-diamond" },
 };
 
 const EDGE_COLORS = {
-  ADMINISTERED_BY: "#fbbf24",
-  OVERSEEN_BY: "#fb923c",
-  DRAFTED_BY_UNIT: "#34d399",
-  DRAFTED_BY_PERSON: "#c084fc",
-  CLASSIFIED_AS: "#22d3ee",
-  ICS_CHILD_OF: "#64748b",
-  ORG_ICS: "#38bdf8",
-  ORG_ORG: "#f472b6",
+  ADMINISTERED_BY: "var(--edge-administered-by)",
+  OVERSEEN_BY: "var(--edge-overseen-by)",
+  DRAFTED_BY_UNIT: "var(--edge-drafted-by-unit)",
+  DRAFTED_BY_PERSON: "var(--edge-drafted-by-person)",
+  CLASSIFIED_AS: "var(--edge-classified-as)",
+  ICS_CHILD_OF: "var(--edge-ics-child-of)",
+  ORG_ICS: "var(--edge-org-ics)",
+  ORG_ORG: "var(--edge-org-org)",
 };
+
 
 const EDGE_LABELS = {
   ADMINISTERED_BY: "主管部门",
@@ -106,6 +109,376 @@ let loadingTimer = null;
 
 const el = {};
 let canvasWrap = null;
+
+/* ---------- 设计令牌 / 主题 ---------- */
+
+const THEME_KEY = "gbkg.theme";
+const FOLLOW_KEY = "gbkg.follow";
+const FOLLOW_MODES = ["neighbors", "all", "off"];
+const FOLLOW_MAX_FOLLOWERS = 8000; // 「全部可见」模式的成本护栏
+
+const follow = {
+  mode: "neighbors", // neighbors | all | off
+  session: null, // 一次拖拽的预计算快照
+  applying: false, // 重入守卫：批量 position 期间忽略其它事件
+};
+
+function readToken(name, fallback) {
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
+  return value || fallback;
+}
+
+/** Cytoscape 不能解析 CSS 变量，必须读出真实色值后再构建 style。 */
+function readCyTokens() {
+  return {
+    canvas: readToken("--canvas", "#f8fafd"),
+    accent: readToken("--accent", "#1a56db"),
+    accentContrast: readToken("--accent-contrast", "#ffffff"),
+    textStrong: readToken("--text-strong", "#101828"),
+    textMuted: readToken("--text-muted", "#54657f"),
+    nodeBorder: readToken("--node-border", "rgba(11,18,32,0.28)"),
+    nodeLabel: readToken("--node-label", "#101828"),
+    selectionRing: readToken("--selection-ring", "#0b1220"),
+    edgeLabel: readToken("--edge-label", "#475569"),
+    edge: {
+      ADMINISTERED_BY: readToken("--edge-administered-by", "#b45309"),
+      OVERSEEN_BY: readToken("--edge-overseen-by", "#c2410c"),
+      DRAFTED_BY_UNIT: readToken("--edge-drafted-by-unit", "#047857"),
+      DRAFTED_BY_PERSON: readToken("--edge-drafted-by-person", "#7e22ce"),
+      CLASSIFIED_AS: readToken("--edge-classified-as", "#0e7490"),
+      ICS_CHILD_OF: readToken("--edge-ics-child-of", "#64748b"),
+      ORG_ICS: readToken("--edge-org-ics", "#0369a1"),
+      ORG_ORG: readToken("--edge-org-org", "#be185d"),
+    },
+  };
+}
+
+function edgeClass(type) {
+  return `edge-${String(type || "").toLowerCase()}`;
+}
+
+function buildCyStyle() {
+  const t = readCyTokens();
+  // 标签字号下限走令牌层（--edge-label-fs），组件层不写死数字
+  const edgeLabelFontSize = parseFloat(readToken("--edge-label-fs", "12")) || 12;
+  // 节点标签字号同样走令牌层，下限 ≥12px（可读性）
+  const nodeLabelFontSize = parseFloat(readToken("--node-label-fs", "12")) || 12;
+  const edgeRules = Object.entries(t.edge).map(([type, color]) => ({
+    selector: `edge.${edgeClass(type)}`,
+    style: { "line-color": color, "target-arrow-color": color },
+  }));
+
+  return [
+    {
+      selector: "node",
+      style: {
+        "background-color": readToken("--node-standard", "#1d4ed8"),
+        "border-width": 1.5,
+        "border-color": t.nodeBorder,
+        label: "data(label)",
+        color: t.nodeLabel,
+        "font-size": nodeLabelFontSize,
+        "font-weight": 500,
+        "text-valign": "bottom",
+        "text-halign": "center",
+        "text-margin-y": 4,
+        "text-wrap": "wrap",
+        "text-max-width": 120,
+        "text-outline-color": t.canvas,
+        "text-outline-width": 2.5,
+        "min-zoomed-font-size": 9,
+        width: "data(size)",
+        height: "data(size)",
+        "overlay-opacity": 0,
+      },
+    },
+    {
+      selector: "node.standard",
+      style: {
+        "background-color": readToken("--node-standard", "#1d4ed8"),
+        shape: "round-rectangle",
+      },
+    },
+    {
+      selector: "node.organization",
+      style: {
+        "background-color": readToken("--node-organization", "#b45309"),
+        shape: "hexagon",
+      },
+    },
+    {
+      selector: "node.draft_unit",
+      style: {
+        "background-color": readToken("--node-draft-unit", "#047857"),
+        shape: "round-rectangle",
+        label: "",
+      },
+    },
+    {
+      selector: "node.person",
+      style: {
+        "background-color": readToken("--node-person", "#6d28d9"),
+        shape: "ellipse",
+        label: "",
+      },
+    },
+    {
+      selector: "node.ics",
+      style: {
+        "background-color": readToken("--node-ics", "#0e7490"),
+        shape: "diamond",
+      },
+    },
+    { selector: "node.minor", style: { label: "" } },
+    { selector: "node.minor.show-label", style: { label: "data(label)" } },
+    {
+      selector: "node.draft_unit.show-label, node.person.show-label",
+      style: { label: "data(label)" },
+    },
+    {
+      selector: "node:selected",
+      style: {
+        label: "data(label)",
+        color: t.textStrong,
+        "border-color": t.selectionRing,
+        "border-width": 3,
+        "overlay-color": t.accent,
+        "overlay-opacity": 0.16,
+        "overlay-padding": 6,
+      },
+    },
+    {
+      selector: "node:active, node.dragging",
+      style: { "overlay-color": t.accent, "overlay-opacity": 0.22, "overlay-padding": 8 },
+    },
+    {
+      selector: "edge",
+      style: {
+        width: "data(width)",
+        "line-color": t.edge.ICS_CHILD_OF,
+        "target-arrow-color": t.edge.ICS_CHILD_OF,
+        "target-arrow-shape": "triangle",
+        "arrow-scale": 0.6,
+        "curve-style": "bezier",
+        opacity: 0.62,
+        label: "",
+      },
+    },
+    ...edgeRules,
+    {
+      selector: "edge.labeled",
+      style: {
+        label: "data(label)",
+        "font-size": edgeLabelFontSize,
+        color: t.edgeLabel,
+        "text-rotation": "autorotate",
+        "text-outline-color": t.canvas,
+        "text-outline-width": 2,
+        opacity: 0.85,
+        // 默认不显示边标签（消除 131/131 边全标的标签噪声）；
+        // hover 节点 / 选中节点时由 .lit 类点亮，避免遮挡中心区。
+        "text-opacity": 0,
+      },
+    },
+    { selector: "edge.labeled.lit", style: { "text-opacity": 1 } },
+    { selector: "edge:selected", style: { opacity: 1, width: 4, "text-opacity": 1 } },
+    { selector: ".faded", style: { opacity: 0.25 } },
+  ];
+}
+
+function storedTheme() {
+  try {
+    const value = localStorage.getItem(THEME_KEY);
+    return value === "dark" || value === "light" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function currentTheme() {
+  return document.documentElement.getAttribute("data-theme") === "dark"
+    ? "dark"
+    : "light";
+}
+
+function updateThemeToggle(theme) {
+  if (!el.themeToggle) return;
+  const isDark = theme === "dark";
+  el.themeToggle.setAttribute("aria-pressed", isDark ? "true" : "false");
+  el.themeToggle.setAttribute("aria-label", isDark ? "切换亮色主题" : "切换深色主题");
+  el.themeToggle.title = isDark ? "当前：深色主题 · 点击切换为亮色" : "当前：亮色主题 · 点击切换为深色";
+}
+
+/** 主题切换：仅替换画布 style 与令牌，不触发布局，节点坐标保持不变。 */
+function applyTheme(theme, opts) {
+  const options = opts || {};
+  const next = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", next);
+  if (options.persist !== false) {
+    try {
+      localStorage.setItem(THEME_KEY, next);
+    } catch {
+      /* 隐私模式下忽略 */
+    }
+  }
+  updateThemeToggle(next);
+  if (cy) {
+    cy.style(buildCyStyle());
+    cy.style().update();
+  }
+}
+
+function initTheme() {
+  const theme = currentTheme();
+  updateThemeToggle(theme);
+  try {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (evt) => {
+      if (storedTheme()) return; // 用户显式选择后不再跟随系统
+      applyTheme(evt.matches ? "dark" : "light", { persist: false });
+    };
+    if (typeof media.addEventListener === "function") {
+      media.addEventListener("change", onChange);
+    }
+  } catch {
+    /* 老浏览器忽略 */
+  }
+}
+
+/* ---------- 拖拽跟随 ---------- */
+
+function storedFollowMode() {
+  try {
+    const value = localStorage.getItem(FOLLOW_KEY);
+    return FOLLOW_MODES.includes(value) ? value : "neighbors";
+  } catch {
+    return "neighbors";
+  }
+}
+
+function updateFollowUI() {
+  if (!el.followModes) return;
+  el.followModes.querySelectorAll("button[data-follow]").forEach((btn) => {
+    const on = btn.dataset.follow === follow.mode;
+    btn.classList.toggle("active", on);
+    btn.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function setFollowMode(mode, opts) {
+  const options = opts || {};
+  const next = FOLLOW_MODES.includes(mode) ? mode : "neighbors";
+  if (next === follow.mode && options.force !== true) {
+    updateFollowUI();
+    return;
+  }
+  follow.mode = next;
+  if (options.persist !== false) {
+    try {
+      localStorage.setItem(FOLLOW_KEY, next);
+    } catch {
+      /* 忽略 */
+    }
+  }
+  updateFollowUI();
+  const label = { neighbors: "一阶邻居", all: "全部可见", off: "关闭" }[next];
+  setHint(`拖拽跟随：${label} · 拖动任意节点试试`);
+}
+
+/**
+ * 计算一次拖拽的跟随集合（grab 时一次性预计算，drag 期间零遍历）。
+ * - 排除已选中的节点：Cytoscape 原生会把选中集合一起拖动，避免位移叠加。
+ * - 附带复合节点的父子元素（当前数据无复合节点，预留语义）。
+ */
+function collectFollowers(node) {
+  if (follow.mode === "off") return cy.collection();
+  const isCandidate = (ele) => ele.isNode() && !ele.same(node) && !ele.selected();
+
+  if (follow.mode === "all") {
+    const visible = cy.nodes(":visible");
+    if (visible.length > FOLLOW_MAX_FOLLOWERS) {
+      toast(
+        `画布节点过多（${visible.length.toLocaleString()}），本次按「一阶邻居」跟随；可在左下角切换或先减少图层。`
+      );
+      return node.neighborhood("node").filter(isCandidate);
+    }
+    return visible.filter(isCandidate);
+  }
+
+  const neighborhood = node.neighborhood("node");
+  const compound = node.parent().union(node.children());
+  return neighborhood.union(compound).filter(isCandidate);
+}
+
+function endDragSession() {
+  follow.session = null;
+  follow.applying = false;
+}
+
+function onGrabNode(evt) {
+  const node = evt.target;
+  if (!node || !node.isNode || !node.isNode()) return;
+  hideTooltip();
+  if (follow.mode === "off") {
+    follow.session = null;
+    return;
+  }
+  const origin = node.position();
+  const followers = collectFollowers(node);
+  const starts = [];
+  followers.forEach((ele) => {
+    const pos = ele.position();
+    starts.push({ ele, x: pos.x, y: pos.y });
+  });
+  node.addClass("dragging");
+  follow.session = {
+    node,
+    originX: origin.x,
+    originY: origin.y,
+    starts,
+    moved: false,
+  };
+}
+
+function onDragNode(evt) {
+  const session = follow.session;
+  if (!session || follow.applying) return;
+  const node = session.node;
+  if (!node || (node.removed && node.removed())) return;
+  if (evt.target.id() !== node.id()) return; // 只跟随本会话抓取的节点
+  if (session.starts.length === 0) return;
+
+  const pos = node.position();
+  const dx = pos.x - session.originX;
+  const dy = pos.y - session.originY;
+  if (!session.moved && Math.abs(dx) < 0.4 && Math.abs(dy) < 0.4) return;
+  session.moved = true;
+
+  follow.applying = true;
+  try {
+    // batch：一帧内合并重绘，避免每个 position() 触发一次 render
+    cy.batch(() => {
+      for (let i = 0; i < session.starts.length; i++) {
+        const item = session.starts[i];
+        item.ele.position({ x: item.x + dx, y: item.y + dy });
+      }
+    });
+  } finally {
+    follow.applying = false;
+  }
+}
+
+function onFreeNode(evt) {
+  const session = follow.session;
+  if (session && session.node && !session.node.removed()) {
+    session.node.removeClass("dragging");
+  }
+  const target = evt && evt.target;
+  if (target && target.removeClass) target.removeClass("dragging");
+  endDragSession();
+}
 
 function num(value, fallback = 0) {
   const n = Number(value);
@@ -279,7 +652,7 @@ function makeCyEdge(edge, overview) {
       source: edge.source,
       target: edge.target,
       type: edge.type,
-      color: EDGE_COLORS[edge.type] || "#94a3b8",
+      color: EDGE_COLORS[edge.type] || "var(--text-muted)",
       width: edgeWidth(edge),
       label: showLabel ? String(weight) : "",
     },
@@ -417,23 +790,32 @@ function applyTypeVisibility() {
 function highlightNode(id) {
   if (!cy) return;
   cy.elements().unselect();
+  cy.edges(".lit").removeClass("lit");
   const node = cy.getElementById(id);
   if (node && node.length) {
     node.select();
+    // 选中节点的关联边才亮出标签（默认隐藏，避免标签噪声）
+    node.connectedEdges(".labeled").addClass("lit");
   }
+  markActiveResult(id);
+}
+
+function markActiveResult(id) {
+  if (!el.searchResults) return;
+  el.searchResults.querySelectorAll(".result-item").forEach((item) => {
+    item.classList.toggle("is-active", Boolean(id) && item.dataset.id === id);
+  });
 }
 
 /* ---------- 视图与详情 ---------- */
 
 function updateViewButtons() {
-  el.btnOverviewOrgIcs.classList.toggle(
-    "active",
-    state.mode === "overview" && state.overviewMode === "org-ics"
-  );
-  el.btnOverviewOrgOrg.classList.toggle(
-    "active",
-    state.mode === "overview" && state.overviewMode === "org"
-  );
+  const ics = state.mode === "overview" && state.overviewMode === "org-ics";
+  const org = state.mode === "overview" && state.overviewMode === "org";
+  el.btnOverviewOrgIcs.classList.toggle("active", ics);
+  el.btnOverviewOrgIcs.setAttribute("aria-pressed", ics ? "true" : "false");
+  el.btnOverviewOrgOrg.classList.toggle("active", org);
+  el.btnOverviewOrgOrg.setAttribute("aria-pressed", org ? "true" : "false");
 }
 
 function showDetailEmpty() {
@@ -453,7 +835,7 @@ function formatPropValue(value) {
 }
 
 function renderDetail(node) {
-  const color = (TYPE_META[node.type] && TYPE_META[node.type].color) || "#94a3b8";
+  const color = (TYPE_META[node.type] && TYPE_META[node.type].color) || "var(--text-muted)";
   const props = node.props || {};
   const order = PROP_ORDER[node.type] || Object.keys(props);
   const rows = order
@@ -465,16 +847,16 @@ function renderDetail(node) {
     })
     .map((key) => ({ key, value: props[key] }));
 
-  const propTable = h("div", { class: "prop-table" });
+  const propTable = h("div", { class: "ui-props" });
   if (rows.length === 0) {
-    propTable.appendChild(h("div", { class: "muted small", text: "无" }));
+    propTable.appendChild(h("div", { class: "ui-text-muted ui-text-sm", text: "无" }));
   } else {
     rows.forEach(({ key, value }) => {
       propTable.appendChild(
-        h("div", { class: "prop-key", text: PROP_LABELS[key] || key })
+        h("div", { class: "ui-props__key", text: PROP_LABELS[key] || key })
       );
       propTable.appendChild(
-        h("div", { class: "prop-val", text: formatPropValue(value) })
+        h("div", { class: "ui-props__val", text: formatPropValue(value) })
       );
     });
   }
@@ -483,42 +865,42 @@ function renderDetail(node) {
   const relationTotal = relations.reduce((sum, rel) => sum + num(rel.count), 0);
   const relationWrap = h("div", {});
   if (relations.length === 0) {
-    relationWrap.appendChild(h("div", { class: "muted small", text: "暂无关联关系" }));
+    relationWrap.appendChild(h("div", { class: "ui-text-muted ui-text-sm", text: "暂无关联关系" }));
   } else {
     relations.forEach((rel) => {
-      const edgeColor = EDGE_COLORS[rel.edge_type] || "#94a3b8";
+      const edgeColor = EDGE_COLORS[rel.edge_type] || "var(--text-muted)";
       const neighbors = rel.neighbors || [];
       const dir = rel.direction === "out" ? "→" : "←";
       const head = h(
         "div",
-        { class: "relation-head" },
+        { class: "ui-relations__head" },
         h("span", { class: "legend-line", style: `background:${edgeColor}` }),
         `${rel.edge_label} `,
-        h("span", { class: "dir", text: `${dir} ${rel.neighbor_type_label}` }),
-        h("span", { class: "count", text: String(rel.count) })
+        h("span", { class: "ui-row__meta", text: `${dir} ${rel.neighbor_type_label}` }),
+        h("span", { class: "ui-count", text: String(rel.count) })
       );
-      const chips = h("div", { class: "chips" });
+      const chips = h("div", { class: "ui-wrap" });
       neighbors.forEach((nb) => {
         const nbColor =
-          (TYPE_META[nb.type] && TYPE_META[nb.type].color) || "#94a3b8";
+          (TYPE_META[nb.type] && TYPE_META[nb.type].color) || "var(--text-muted)";
         chips.appendChild(
           h(
             "button",
             {
-              class: "chip",
+              class: "ui-chip ui-chip--action",
               dataset: { action: "neighbor", id: nb.id },
               title: nb.subtitle || "",
             },
-            h("span", { class: "type-dot", style: `--c:${nbColor}` }),
+            h("span", { class: "ui-dot", style: `--c:${nbColor}` }),
             nb.label
           )
         );
       });
-      const group = h("div", { class: "relation-group" }, head, chips);
+      const group = h("div", { class: "ui-section" }, head, chips);
       if (rel.count > neighbors.length) {
         group.appendChild(
           h("div", {
-            class: "detail-note",
+            class: "ui-note",
             text: `仅显示前 ${neighbors.length} 个，共 ${rel.count} 个；可在画布中双击本节点展开更多。`,
           })
         );
@@ -529,9 +911,9 @@ function renderDetail(node) {
 
   const actions = h(
     "div",
-    { class: "detail-actions" },
+    { class: "ui-actions" },
     h("button", {
-      class: "primary",
+      class: "ui-btn ui-btn--primary",
       dataset: { action: "focus", id: node.id },
       text: "以该节点为中心展开",
     }),
@@ -547,16 +929,16 @@ function renderDetail(node) {
   el.detailContent.appendChild(
     h(
       "div",
-      { class: "detail-header" },
+      { class: "ui-card detail-header" },
       h("span", {
-        class: "detail-type",
+        class: "ui-badge detail-type",
         style: `--c:${color}`,
         text: node.type_label || node.type,
       }),
       h("h2", { text: node.label }),
-      h("div", { class: "detail-id", text: node.id }),
+      h("div", { class: "ui-text-muted ui-text-xs ui-mono", text: node.id }),
       h("div", {
-        class: "muted small",
+        class: "ui-text-muted ui-text-sm",
         style: "margin-top:6px",
         text: node.subtitle || "",
       })
@@ -564,12 +946,12 @@ function renderDetail(node) {
   );
   el.detailContent.appendChild(actions);
   el.detailContent.appendChild(
-    h("div", { class: "detail-section" }, h("h3", { text: "属性" }), propTable)
+    h("div", { class: "ui-card detail-section" }, h("h3", { text: "属性" }), propTable)
   );
   el.detailContent.appendChild(
     h(
       "div",
-      { class: "detail-section" },
+      { class: "ui-card detail-section" },
       h("h3", { text: `关联关系（${relationTotal}）` }),
       relationWrap
     )
@@ -583,7 +965,7 @@ async function showNodeDetail(id) {
   el.detailContent.classList.remove("hidden");
   clearElement(el.detailContent);
   el.detailContent.appendChild(
-    h("div", { class: "detail-loading", text: "加载节点详情…" })
+    h("div", { class: "ui-empty", text: "加载节点详情…" })
   );
   try {
     const data = await apiGet("/api/node", { id });
@@ -594,7 +976,7 @@ async function showNodeDetail(id) {
     clearElement(el.detailContent);
     el.detailContent.appendChild(
       h("div", {
-        class: "detail-loading",
+        class: "ui-empty",
         text: `加载失败：${err.message}`,
       })
     );
@@ -712,29 +1094,29 @@ function renderSearchResults(items) {
   if (!items || items.length === 0) {
     el.searchResults.appendChild(
       h("div", {
-        class: "muted small",
+        class: "ui-text-muted ui-text-sm",
         text: "未找到匹配节点，换个关键词试试。",
       })
     );
     return;
   }
   items.forEach((item) => {
-    const color = (TYPE_META[item.type] && TYPE_META[item.type].color) || "#94a3b8";
+    const color = (TYPE_META[item.type] && TYPE_META[item.type].color) || "var(--text-muted)";
     el.searchResults.appendChild(
       h(
         "button",
-        { class: "result-item", dataset: { id: item.id } },
+        { class: "ui-list-item result-item", dataset: { id: item.id } },
         h(
           "div",
-          { class: "result-head" },
+          { class: "ui-list-item__head" },
           h("span", {
-            class: "type-badge",
+            class: "ui-badge",
             style: `--c:${color}`,
             text: item.type_label || item.type,
           }),
-          h("span", { class: "result-label", text: item.label })
+          h("span", { class: "ui-list-item__label", text: item.label })
         ),
-        h("div", { class: "result-sub", text: item.subtitle || "" })
+        h("div", { class: "ui-list-item__sub", text: item.subtitle || "" })
       )
     );
   });
@@ -748,7 +1130,7 @@ async function doSearch() {
     clearElement(el.searchResults);
     el.searchResults.appendChild(
       h("div", {
-        class: "muted small",
+        class: "ui-text-muted ui-text-sm",
         text: "输入关键词搜索，或选择类型查看热门节点。",
       })
     );
@@ -762,7 +1144,7 @@ async function doSearch() {
     if (seq !== searchSeq) return;
     clearElement(el.searchResults);
     el.searchResults.appendChild(
-      h("div", { class: "muted small", text: `搜索失败：${err.message}` })
+      h("div", { class: "ui-text-muted ui-text-sm", text: `搜索失败：${err.message}` })
     );
   }
 }
@@ -776,11 +1158,11 @@ function renderToggles(stats) {
     el.typeToggles.appendChild(
       h(
         "label",
-        { class: "toggle-row" },
+        { class: "ui-row ui-row--hover" },
         input,
-        h("span", { class: "type-dot", style: `--c:${meta.color}` }),
-        h("span", { class: "toggle-name", text: meta.label }),
-        h("span", { class: "toggle-count", text: num(counts[type]).toLocaleString() })
+        h("span", { class: "ui-dot", style: `--c:${meta.color}` }),
+        h("span", { class: "ui-row__label", text: meta.label }),
+        h("span", { class: "ui-row__meta", text: num(counts[type]).toLocaleString() })
       )
     );
   });
@@ -793,14 +1175,14 @@ function renderLegend(stats) {
     el.legendNodes.appendChild(
       h(
         "div",
-        { class: "legend-row" },
+        { class: "ui-row" },
         h("span", {
           class: `legend-swatch ${meta.shapeClass}`,
           style: `background:${meta.color}`,
         }),
         h("span", { text: meta.label }),
         h("span", {
-          class: "toggle-count",
+          class: "ui-row__meta",
           style: "margin-left:auto",
           text: num(counts[type]).toLocaleString(),
         })
@@ -812,10 +1194,10 @@ function renderLegend(stats) {
     el.legendEdges.appendChild(
       h(
         "div",
-        { class: "legend-row" },
+        { class: "ui-row" },
         h("span", {
           class: "legend-line",
-          style: `background:${EDGE_COLORS[type] || "#94a3b8"}`,
+          style: `background:${EDGE_COLORS[type] || "var(--text-muted)"}`,
         }),
         h("span", { text: label })
       )
@@ -831,12 +1213,12 @@ function renderQuickLinks(stats) {
   ];
   clearElement(el.quickLinks);
   items.forEach((item) => {
-    const color = (TYPE_META[item.type] && TYPE_META[item.type].color) || "#94a3b8";
+    const color = (TYPE_META[item.type] && TYPE_META[item.type].color) || "var(--text-muted)";
     el.quickLinks.appendChild(
       h(
         "button",
-        { class: "quick-link", dataset: { id: item.id }, title: item.subtitle || "" },
-        h("span", { class: "type-dot", style: `--c:${color}` }),
+        { class: "ui-chip ui-chip--action", dataset: { id: item.id }, title: item.subtitle || "" },
+        h("span", { class: "ui-dot", style: `--c:${color}` }),
         item.label
       )
     );
@@ -854,11 +1236,12 @@ function renderStats(stats) {
     ["ICS", nc.ics],
   ];
   clearElement(el.headerStats);
+  // v2：顶栏统计是纯数据读数（.ui-stat），不再是有边框的胶囊
   pills.forEach(([name, count]) => {
     el.headerStats.appendChild(
       h(
         "span",
-        { class: "stat-pill" },
+        { class: "ui-stat" },
         h("b", { text: num(count).toLocaleString() }),
         name
       )
@@ -883,7 +1266,7 @@ function renderDatasetTabs() {
     const btn = h(
       "button",
       {
-        class: `dataset-tab${ds.id === state.dataset ? " active" : ""}`,
+        class: `ui-segmented__item dataset-tab${ds.id === state.dataset ? " active" : ""}`,
         type: "button",
         title: ds.available
           ? `${ds.subtitle || ds.label}${ds.built_at ? ` · 构建于 ${ds.built_at}` : ""}`
@@ -891,7 +1274,7 @@ function renderDatasetTabs() {
         disabled: !ds.available,
       },
       ds.label,
-      count ? h("span", { class: "tab-count", text: num(count).toLocaleString() }) : null
+      count ? h("span", { class: "ui-segmented__count", text: num(count).toLocaleString() }) : null
     );
     btn.addEventListener("click", () => switchDataset(ds.id));
     el.datasetTabs.appendChild(btn);
@@ -918,7 +1301,7 @@ async function switchDataset(name) {
   clearElement(el.searchResults);
   el.searchResults.appendChild(
     h("div", {
-      class: "muted small",
+      class: "ui-text-muted ui-text-sm",
       text: "输入关键词搜索，或选择类型查看热门节点。",
     })
   );
@@ -941,7 +1324,7 @@ function initCytoscape() {
     clearElement(el.cy);
     el.cy.appendChild(
       h("div", {
-        class: "fatal",
+        class: "ui-fatal",
         text: "未能加载 Cytoscape.js（web/vendor/cytoscape.min.js），请检查本地文件。",
       })
     );
@@ -952,112 +1335,19 @@ function initCytoscape() {
     container: el.cy,
     minZoom: 0.1,
     maxZoom: 4,
-    style: [
-      {
-        selector: "node",
-        style: {
-          "background-color": "#94a3b8",
-          "border-width": 1.5,
-          "border-color": "#0b1220",
-          label: "data(label)",
-          color: "#dbeafe",
-          "font-size": 9,
-          "font-weight": 500,
-          "text-valign": "bottom",
-          "text-halign": "center",
-          "text-margin-y": 4,
-          "text-wrap": "wrap",
-          "text-max-width": 120,
-          "text-outline-color": "#070d19",
-          "text-outline-width": 2.5,
-          "min-zoomed-font-size": 7,
-          "width": "data(size)",
-          "height": "data(size)",
-          "overlay-opacity": 0,
-        },
-      },
-      {
-        selector: "node.standard",
-        style: { "background-color": "#3b82f6", shape: "round-rectangle" },
-      },
-      {
-        selector: "node.organization",
-        style: { "background-color": "#f59e0b", shape: "hexagon" },
-      },
-      {
-        selector: "node.draft_unit",
-        style: { "background-color": "#10b981", shape: "round-rectangle", label: "" },
-      },
-      {
-        selector: "node.person",
-        style: { "background-color": "#a78bfa", shape: "ellipse", label: "" },
-      },
-      {
-        selector: "node.ics",
-        style: { "background-color": "#06b6d4", shape: "diamond" },
-      },
-      {
-        selector: "node.minor",
-        style: { label: "" },
-      },
-      {
-        selector: "node.minor.show-label",
-        style: { label: "data(label)" },
-      },
-      {
-        selector: "node.draft_unit.show-label, node.person.show-label",
-        style: { label: "data(label)" },
-      },
-      {
-        selector: "node:selected",
-        style: {
-          label: "data(label)",
-          "border-color": "#ffffff",
-          "border-width": 3,
-          "overlay-color": "#38bdf8",
-          "overlay-opacity": 0.18,
-          "overlay-padding": 6,
-        },
-      },
-      {
-        selector: "edge",
-        style: {
-          width: "data(width)",
-          "line-color": "data(color)",
-          "target-arrow-color": "data(color)",
-          "target-arrow-shape": "triangle",
-          "arrow-scale": 0.6,
-          "curve-style": "bezier",
-          opacity: 0.52,
-          label: "",
-        },
-      },
-      {
-        selector: "edge.labeled",
-        style: {
-          label: "data(label)",
-          "font-size": 8,
-          color: "#cbd5e1",
-          "text-rotation": "autorotate",
-          "text-outline-color": "#070d19",
-          "text-outline-width": 2,
-          opacity: 0.78,
-        },
-      },
-      {
-        selector: "edge:selected",
-        style: { opacity: 1, width: 4 },
-      },
-    ],
+    style: buildCyStyle(),
   });
 
   cy.on("mouseover", "node", (evt) => {
     const node = evt.target;
     node.addClass("show-label");
+    node.connectedEdges(".labeled").addClass("lit");
     showTooltip(node);
   });
   cy.on("mouseout", "node", (evt) => {
-    evt.target.removeClass("show-label");
+    const node = evt.target;
+    node.removeClass("show-label");
+    node.connectedEdges(".labeled").removeClass("lit");
     hideTooltip();
   });
   cy.on("pan zoom", hideTooltip);
@@ -1074,6 +1364,13 @@ function initCytoscape() {
       expandNode(id);
     }
   });
+
+  // 拖拽跟随：grab 一次性预计算 → drag 按 delta 批量平移 → free 清理
+  cy.on("grab", "node", onGrabNode);
+  cy.on("drag", "node", onDragNode);
+  cy.on("free", "node", onFreeNode);
+  cy.on("layoutstart", endDragSession);
+  cy.on("remove", endDragSession);
   return true;
 }
 
@@ -1082,11 +1379,11 @@ function showTooltip(node) {
   const meta = TYPE_META[data.type] || { label: data.type, color: "#94a3b8" };
   clearElement(el.tooltip);
   el.tooltip.appendChild(
-    h("span", { class: "type-badge", style: `--c:${meta.color}`, text: meta.label })
+    h("span", { class: "ui-badge", style: `--c:${meta.color}`, text: meta.label })
   );
-  el.tooltip.appendChild(h("div", { class: "tooltip-label", text: data.label }));
+  el.tooltip.appendChild(h("div", { class: "ui-tooltip__label", text: data.label }));
   el.tooltip.appendChild(
-    h("div", { class: "tooltip-sub", text: data.subtitle || "" })
+    h("div", { class: "ui-tooltip__sub", text: data.subtitle || "" })
   );
   el.tooltip.classList.remove("hidden");
 
@@ -1110,6 +1407,19 @@ function hideTooltip() {
 /* ---------- 事件绑定与启动 ---------- */
 
 function bindStaticEvents() {
+  if (el.themeToggle) {
+    el.themeToggle.addEventListener("click", () => {
+      applyTheme(currentTheme() === "dark" ? "light" : "dark");
+    });
+  }
+
+  if (el.followModes) {
+    el.followModes.addEventListener("click", (evt) => {
+      const btn = evt.target.closest("button[data-follow]");
+      if (btn) setFollowMode(btn.dataset.follow);
+    });
+  }
+
   el.searchBtn.addEventListener("click", () => {
     clearTimeout(searchTimer);
     doSearch();
@@ -1229,7 +1539,12 @@ async function init() {
   el.headerStats = document.getElementById("headerStats");
   el.subtitle = document.getElementById("subtitle");
   el.datasetTabs = document.getElementById("datasetTabs");
+  el.themeToggle = document.getElementById("themeToggle");
+  el.followModes = document.getElementById("followModes");
   canvasWrap = el.cy.parentElement;
+
+  initTheme();
+  setFollowMode(storedFollowMode(), { force: true, persist: false });
 
   if (!initCytoscape()) return;
   bindStaticEvents();
@@ -1261,6 +1576,11 @@ async function init() {
 window.GBGraph = {
   getCy: () => cy,
   state,
+  applyTheme,
+  currentTheme,
+  setFollowMode,
+  getFollowMode: () => follow.mode,
+  getFollowSession: () => follow,
   focusNode,
   expandNode,
   loadOverview,

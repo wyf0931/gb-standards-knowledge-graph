@@ -2,9 +2,9 @@
 """由各数据集的 GB JSON 构建轻量级图数据库（每个数据集一个独立的 SQLite）。
 
 数据集（互不混合，各写各的库）：
-  compulsory  : data/gb_compulsory_current_all.json            -> data/graph.sqlite
-  recommended : data_recommended/gb_recommended_current_all.json -> data_recommended/graph.sqlite
-  guidance    : data_guidance/gb_guidance_current_all.json       -> data_guidance/graph.sqlite
+  compulsory  : data/compulsory/gb_compulsory_current_all.json   -> data/compulsory/graph.sqlite
+  recommended : data/recommended/gb_recommended_current_all.json -> data/recommended/graph.sqlite
+  guidance    : data/guidance/gb_guidance_current_all.json       -> data/guidance/graph.sqlite
 
 图模型（属性图 Property Graph，SQLite 存储）：
 节点 nodes(id, type, label, props)
@@ -45,18 +45,18 @@ BASE_DIR = Path(__file__).resolve().parent
 DATASETS: dict[str, dict] = {
     "compulsory": {
         "label": "强制性",
-        "source": BASE_DIR / "data" / "gb_compulsory_current_all.json",
-        "db": BASE_DIR / "data" / "graph.sqlite",
+        "source": BASE_DIR / "data" / "compulsory" / "gb_compulsory_current_all.json",
+        "db": BASE_DIR / "data" / "compulsory" / "graph.sqlite",
     },
     "recommended": {
         "label": "推荐性",
-        "source": BASE_DIR / "data_recommended" / "gb_recommended_current_all.json",
-        "db": BASE_DIR / "data_recommended" / "graph.sqlite",
+        "source": BASE_DIR / "data" / "recommended" / "gb_recommended_current_all.json",
+        "db": BASE_DIR / "data" / "recommended" / "graph.sqlite",
     },
     "guidance": {
         "label": "指导性技术文件",
-        "source": BASE_DIR / "data_guidance" / "gb_guidance_current_all.json",
-        "db": BASE_DIR / "data_guidance" / "graph.sqlite",
+        "source": BASE_DIR / "data" / "guidance" / "gb_guidance_current_all.json",
+        "db": BASE_DIR / "data" / "guidance" / "graph.sqlite",
     },
 }
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """抓取全国标准信息公共服务平台「现行」国家标准列表（按类型分数据集）。
 
-支持三套互不混合的数据集，各自独立目录、独立日志：
-- compulsory  : 强制性 / 现行     -> data/pages/            + logs/
-- recommended : 推荐性 / 现行     -> data_recommended/pages/ + logs_recommended/
-- guidance    : 指导性技术文件/现行 -> data_guidance/pages/    + logs_guidance/
+支持四套互不混合的数据集，统一在 `data/` 与 `logs/` 下按数据集分子目录：
+- compulsory  : 强制性 / 现行        -> data/compulsory/pages/  + logs/compulsory/
+- recommended : 推荐性 / 现行        -> data/recommended/pages/ + logs/recommended/
+- guidance    : 指导性技术文件/现行  -> data/guidance/pages/    + logs/guidance/
+- plan        : 国家标准计划/全部状态 -> data/plan/pages/       + logs/plan/
 
 分页请求 API，每页保存为 JSONL（<data_dir>/pages/page_XXXX.jsonl），支持：
 - 断点续跑：已存在且行数正确的页自动跳过
@@ -16,6 +17,7 @@
     .venv/bin/python fetch_gb.py                          # 默认强制性
     .venv/bin/python fetch_gb.py --dataset recommended     # 推荐性
     .venv/bin/python fetch_gb.py --dataset guidance        # 指导性技术文件
+    .venv/bin/python fetch_gb.py --dataset plan            # 国家标准计划（全部状态）
     .venv/bin/python fetch_gb.py --refresh
     .venv/bin/python fetch_gb.py --only-failed
 """
@@ -41,27 +43,42 @@ BASE_DIR = Path(__file__).resolve().parent
 DATASETS: dict[str, dict[str, str]] = {
     "compulsory": {
         "label": "强制性",
+        "tid": "2",
         "std_p1": "强制性",
-        "data_dir": "data",
-        "logs_dir": "logs",
+        "std_p6_1": "现行",
+        "data_dir": "data/compulsory",
+        "logs_dir": "logs/compulsory",
     },
     "recommended": {
         "label": "推荐性",
+        "tid": "2",
         "std_p1": "推荐性",
-        "data_dir": "data_recommended",
-        "logs_dir": "logs_recommended",
+        "std_p6_1": "现行",
+        "data_dir": "data/recommended",
+        "logs_dir": "logs/recommended",
     },
     "guidance": {
         "label": "指导性技术文件",
+        "tid": "2",
         "std_p1": "指导性技术文件",
-        "data_dir": "data_guidance",
-        "logs_dir": "logs_guidance",
+        "std_p6_1": "现行",
+        "data_dir": "data/guidance",
+        "logs_dir": "logs/guidance",
+    },
+    # tid=1 对应平台「国家标准计划」页签（columnsGBPLAN），无类型/状态过滤 -> 全量计划
+    "plan": {
+        "label": "国家标准计划",
+        "tid": "1",
+        "std_p1": "",
+        "std_p6_1": "",
+        "data_dir": "data/plan",
+        "logs_dir": "logs/plan",
     },
 }
 
 # 以下路径在 configure_dataset() 中按 --dataset 重写（默认 compulsory）
-PAGES_DIR = BASE_DIR / "data" / "pages"
-LOGS_DIR = BASE_DIR / "logs"
+PAGES_DIR = BASE_DIR / "data" / "compulsory" / "pages"
+LOGS_DIR = BASE_DIR / "logs" / "compulsory"
 META_FILE = PAGES_DIR / "meta.json"
 FAILED_FILE = LOGS_DIR / "failed_pages.json"
 ERROR_LOG = LOGS_DIR / "fetch_errors.jsonl"
@@ -136,7 +153,9 @@ def configure_dataset(name: str) -> dict[str, str]:
     FAILED_FILE = LOGS_DIR / "failed_pages.json"
     ERROR_LOG = LOGS_DIR / "fetch_errors.jsonl"
     LOG_FILE = LOGS_DIR / "fetch.log"
+    BASE_PARAMS["tid"] = ds.get("tid", "2")
     BASE_PARAMS["std_p1"] = ds["std_p1"]
+    BASE_PARAMS["std_p6_1"] = ds.get("std_p6_1", "现行")
     return ds
 
 
@@ -334,7 +353,10 @@ def parse_args() -> argparse.Namespace:
         "--dataset",
         choices=sorted(DATASETS),
         default="compulsory",
-        help="数据集：compulsory=强制性/现行（默认），recommended=推荐性/现行，guidance=指导性技术文件/现行",
+        help=(
+            "数据集：compulsory=强制性/现行（默认），recommended=推荐性/现行，"
+            "guidance=指导性技术文件/现行，plan=国家标准计划/全部状态"
+        ),
     )
     p.add_argument(
         "--page-size",
@@ -376,7 +398,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--only-failed",
         action="store_true",
-        help="仅重试上次记录在 logs/failed_pages.json 中的失败页",
+        help="仅重试上次记录在 logs/<dataset>/failed_pages.json 中的失败页",
     )
     p.add_argument(
         "--max-pages",
